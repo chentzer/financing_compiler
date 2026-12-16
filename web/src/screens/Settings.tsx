@@ -13,26 +13,59 @@ import {
   type Settings as SettingsData,
 } from '../data/Backend'
 
-const TABS = [
-  { id: 'rules', label: 'Rules' },
-  { id: 'categories', label: 'Categories' },
-  { id: 'people', label: 'People' },
-  { id: 'payees', label: 'Own payees' },
-  { id: 'passwords', label: 'Passwords' },
-  { id: 'uploads', label: 'Uploads' },
+/** Settings home: the account, then each page grouped by what it's for (like Android's Settings). */
+const SECTIONS = [
+  {
+    title: 'Recording',
+    pages: [
+      { id: 'rules', label: 'Rules', sub: 'Fill in Item, Category and Importance from statement text' },
+      { id: 'categories', label: 'Categories', sub: 'Your category list' },
+      { id: 'people', label: 'People', sub: "How people's names show in Remarks" },
+      { id: 'payees', label: 'Own payees', sub: 'Payments that are your own money moving' },
+    ],
+  },
+  {
+    title: 'Uploads',
+    pages: [
+      { id: 'passwords', label: 'Statement passwords', sub: 'Kept locked with your PIN' },
+      { id: 'uploads', label: 'PDF copies', sub: 'Keep each statement PDF in Drive, or not' },
+    ],
+  },
 ]
 
-export function Settings({ tab = 'rules', account }: { tab?: string; account: ReactNode }) {
+export function Settings({ tab, account }: { tab?: string; account: ReactNode }) {
+  const page = SECTIONS.flatMap((s) => s.pages).find((p) => p.id === tab)
+  if (!page) {
+    return (
+      <div className="stack">
+        <section className="stack" aria-label="Account">{account}</section>
+        {SECTIONS.map((s) => (
+          <section key={s.title} className="card flush">
+            <h3 className="list-title">{s.title}</h3>
+            <ul className="rows">
+              {s.pages.map((p) => (
+                <li key={p.id}>
+                  <a className="row" href={href({ name: 'settings', tab: p.id })}>
+                    <span className="row-main">
+                      <span className="row-item">{p.label}</span>
+                      <span className="row-sub">{p.sub}</span>
+                    </span>
+                    <span className="chev" aria-hidden>›</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className="stack">
-      {account}
-      <nav className="tabs" aria-label="Settings sections">
-        {TABS.map((t) => (
-          <a key={t.id} href={href({ name: 'settings', tab: t.id })} className={t.id === tab ? 'tab on' : 'tab'} aria-current={t.id === tab ? 'page' : undefined}>
-            {t.label}
-          </a>
-        ))}
-      </nav>
+      <div className="btn-row">
+        <a className="btn ghost" href={href({ name: 'settings' })}>‹ Settings</a>
+      </div>
+      <h2>{page.label}</h2>
       {tab === 'passwords' ? (
         <PasswordsTab />
       ) : tab === 'categories' ? (
@@ -40,7 +73,7 @@ export function Settings({ tab = 'rules', account }: { tab?: string; account: Re
       ) : tab === 'uploads' ? (
         <UploadsTab />
       ) : (
-        <SettingsTab tab={tab} />
+        <SettingsTab tab={page.id} />
       )}
     </div>
   )
