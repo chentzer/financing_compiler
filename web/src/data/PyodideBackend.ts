@@ -38,6 +38,8 @@ import {
   type TripDetail,
   type TripBlock,
   type TripRow,
+  type WishEdit,
+  type WishItem,
   type TripTotal,
   type UploadFile,
   type UploadProgress,
@@ -65,6 +67,13 @@ const TO_UPDATE = 'To Update'
 const SHEET_MIME = 'application/vnd.google-apps.spreadsheet'
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
   'October', 'November', 'December']
+const WISHLIST = 'Wishlist'
+const WISHLIST_RANGE = `'${WISHLIST}'!A2:F`
+const WISHLIST_HEADER = ['Item', 'Price (RM)', 'Link', 'Photo', 'Added', 'Key']
+const newWishKey = () => `w-${crypto.randomUUID().slice(0, 12)}`
+/** The Drive file id in a photo link we made ("https://drive.google.com/file/d/<id>/view"). */
+const driveId = (photo: string) => photo.match(/drive\.google\.com\/file\/d\/([\w-]+)/)?.[1] ?? ''
+
 const SETTINGS_RANGES: Record<string, string> = {
   Rules: "'Rules'!A1:H", People: "'People'!A1:B", Trips: "'Trips'!A1:H", 'Own payees': "'Own payees'!A1:A",
   Lists: "'Lists'!A1:B", Removed: "'Removed'!A1:D", Reviewed: "'Reviewed'!A1:D", Sheets: "'Sheets'!A1:E",
@@ -1063,6 +1072,84 @@ export class PyodideBackend implements Backend {
   async setKeepPdfCopies(on: boolean): Promise<void> {
     const prefs = await this.g.readAppData<Record<string, unknown>>(PREFS_FILE, {})
     await this.g.writeAppData(PREFS_FILE, { ...prefs, keepPdfCopies: on })
+  }
+
+  // ---- wishlist (fincomp Settings › Wishlist: Item | Price (RM) | Link | Photo | Added | Key) -------
+
+  async listWishlist(): Promise<WishItem[]> {
+    const id = await this.settingsBook()
+    if (!(await this.g.tabs(id)).some((t) => t.title === WISHLIST)) return []
+    const [values] = await this.g.read(id, [WISHLIST_RANGE], 'UNFORMATTED_VALUE')
+    const [typed] = await this.g.read(id, [WISHLIST_RANGE], 'FORMULA')
+    return values
+      .map((r, i): WishItem => ({
+        item: s(r[0]), price: typeof r[1] === 'number' ? r[1] : null, priceText: s(typed[i]?.[1]),
+        link: s(r[2]), photo: s(r[3]), added: s(r[4]),
+        key: s(r[5]) || `row-${i}`, // typed in the sheet: still listed and editable (gets a key when saved)
+      }))
+      .filter((w) => w.item || !w.key.startsWith('row-'))
+      .reverse()
+  }
+
+  /** Writes the whole list back (read fresh, so edits made in the sheet are kept). */
+  private async writeWishlist(change: (rows: unknown[][]) => unknown[][]): Promise<void> {
+    const id = await this.settingsBook()
+    if (!(await this.g.tabs(id)).some((t) => t.title === WISHLIST)) {
+      await this.g.batch(id, [{ addSheet: { properties: { title: WISHLIST } } }])
+      await this.g.write(id, [{ range: `'${WISHLIST}'!A1:F1`, values: [WISHLIST_HEADER] }], 'RAW')
+    }
+    const [now] = await this.g.read(id, [WISHLIST_RANGE], 'FORMULA', true)
+    const keyed = now
+      .map((r, i) => (s(r[5]) ? r : [...r.slice(0, 5), ...Array(Math.max(0, 5 - r.length)).fill(''), `row-${i}`]))
+      .filter((r) => s(r[0]) || !s(r[5]).startsWith('row-')) // blank rows go
+    const rows = change(keyed)
+    // A leading ' keeps text as text (an item called "=)" stays a name); the price is typed as is.
+    const text = (v: unknown) => (v === '' || v == null ? '' : `'${String(v)}`)
+    const cells = rows.map((r) => [text(r[0]), r[1] ?? '', text(r[2]), text(r[3]), text(r[4]),
+      String(r[5]).startsWith('row-') ? newWishKey() : text(r[5])])
+    if (cells.length) await this.g.write(id, [{ range: `'${WISHLIST}'!A2:F${cells.length + 1}`, values: cells }], 'USER_ENTERED')
+    if (now.length > cells.length) await this.g.clear(id, [`'${WISHLIST}'!A${cells.length + 2}:F${now.length + 1}`])
+  }
+
+  async saveWishItem(item: WishEdit): Promise<void> {
+    const price = /^\s*=/.test(item.priceText) ? item.priceText.trim() : Number(item.priceText)
+    await this.writeWishlist((rows) => {
+      const i = item.key ? rows.findIndex((r) => s(r[5]) === item.key) : -1
+      if (item.key && i < 0) throw new Error('That item changed in the sheet. Reload and try again.')
+      const row = [item.item, price, item.link, item.photo, i >= 0 ? rows[i][4] : new Date().toISOString().slice(0, 10),
+        i >= 0 ? rows[i][5] : newWishKey()]
+      return i >= 0 ? rows.map((r, j) => (j === i ? row : r)) : [...rows, row]
+    })
+  }
+
+  async deleteWishItem(key: string): Promise<void> {
+    let photo = ''
+    await this.writeWishlist((rows) => {
+      photo = s(rows.find((r) => s(r[5]) === key)?.[3])
+      return rows.filter((r) => s(r[5]) !== key)
+    })
+    const drive = driveId(photo)
+    if (drive) await this.g.deleteFile(drive).catch(() => undefined) // the row is gone either way
+  }
+
+  async uploadWishPhoto(photo: Blob): Promise<string> {
+    const folder = await this.g.folder('wishlist', await this.g.folder('fincomp'))
+    const id = await this.g.createFile(folder, `${newWishKey()}.jpg`, photo.type || 'image/jpeg', photo)
+    return `https://drive.google.com/file/d/${id}/view`
+  }
+
+  private photos = new Map<string, Promise<string>>()
+
+  wishPhotoUrl(photo: string): Promise<string> {
+    const drive = driveId(photo)
+    if (!drive) return Promise.resolve(photo)
+    let url = this.photos.get(drive)
+    if (!url) {
+      url = this.g.fileBlob(drive).then((b) => URL.createObjectURL(b))
+      url.catch(() => this.photos.delete(drive))
+      this.photos.set(drive, url)
+    }
+    return url
   }
 
   // ---- categories ---------------------------------------------------------------------

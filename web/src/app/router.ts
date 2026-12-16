@@ -16,12 +16,15 @@ export type Route =
   | { name: 'investments'; sheet?: string }
   | { name: 'sheets'; sheet?: string }
   | { name: 'settings'; tab?: string }
+  | { name: 'wishlist' }
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean)
   switch (parts[0]) {
     case 'upload':
       return { name: 'upload' }
+    case 'wishlist':
+      return { name: 'wishlist' }
     case 'cards':
       return { name: 'cards' }
     case 'month': {

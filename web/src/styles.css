@@ -178,7 +178,7 @@ a:focus-visible {
   padding: 3px;
   border-radius: 12px;
   background: var(--surface-2);
-  overflow-x: auto;
+  flex-wrap: wrap; /* large text: a second row, never a tab out of view */
 }
 .subtab {
   flex: 1;
@@ -1514,4 +1514,36 @@ button.row:hover {
 }
 .twin-box .mono {
   overflow-wrap: anywhere;
+}
+
+/* ---- Wishlist ---- */
+.wish-photo {
+  flex: none;
+  width: 56px; /* a picture, not text: stays this size at large text */
+  height: 56px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+.wish-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 14rem;
+  border-radius: 12px;
+  object-fit: contain;
+  background: var(--surface-2);
+}
+span.wish-preview {
+  height: 0;
+}
+.wish-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 16px 8px calc(16px + 56px + 12px);
+  font-size: 0.9rem;
+}
+.wish-price {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }

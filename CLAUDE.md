@@ -76,6 +76,10 @@ cd web; npm install; npm run dev           # demo data at localhost:5173
 - `settings.py`: the "fincomp Settings" sheet (Rules, People, Trips, Own
   payees, Lists, Sheets, Removed, Reviewed, hidden Ledger) ↔ `Config`. Passwords are in the
   Drive App Data folder, never in a sheet.
+  Its Wishlist tab (Lists › Wishlist in the app: Item | Price (RM) | Link |
+  Photo | Added | Key) is written by the web app only; a price can be a
+  formula ("=1299*2") that Sheets works out, and photos go in Drive ›
+  fincomp › wishlist. Home shows the wishlist total.
 - `suggest.py`: category suggestions for To Update cards (your past rows,
   then common shop words). Categories are the user's list (Settings ›
   Lists); adding one rewrites month tabs' By Category block and dropdowns
@@ -134,7 +138,7 @@ check it at 375px wide, in light and dark, and at 200% text size.
 1. **Platform guides.** Follow Material Design (Android) and Apple's HIG
    (iOS). Matching how the platform already behaves means less to learn.
 2. **Navigation.** 3-5 bottom tabs for the top-level sections (now: Home,
-   Accounts, Upload, To Update, Sheets). A hub's own pages are sub-tabs
+   Accounts, Upload, To Update, Lists). A hub's own pages are sub-tabs
    across its top, all visible, never hidden behind "More". Tabs only
    navigate: an action (add, save, upload now) is a button on the screen,
    never a tab. Rarely used places (Settings) go in the header, not the
@@ -210,3 +214,4 @@ rows, so a same-amount purchase can't take a transfer's partner.
 - Commits here use the GitHub noreply address
   (`109493984+chentzer@users.noreply.github.com`, set in this repo's git
   config), not the personal email: the repo is public.
+

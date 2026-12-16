@@ -145,7 +145,23 @@ export class Google {
     await this.multipart({ name, parents: [folderId] }, mime, data)
   }
 
-  private async multipart(meta: object, mime: string, data: Uint8Array | string): Promise<{ id: string }> {
+  /** A new file in a folder; returns its id. */
+  async createFile(folderId: string, name: string, mime: string, data: Blob): Promise<string> {
+    return (await this.multipart({ name, parents: [folderId] }, mime, data)).id
+  }
+
+  /** A file's bytes (e.g. a photo to show). */
+  async fileBlob(id: string): Promise<Blob> {
+    const r = await fetch(`${DRIVE}/${id}?alt=media`, { headers: { Authorization: `Bearer ${await this.token()}` } })
+    if (!r.ok) throw new GoogleError(r.status, `Google: ${r.status} ${r.statusText}`)
+    return r.blob()
+  }
+
+  async deleteFile(id: string): Promise<void> {
+    await this.call(`${DRIVE}/${id}`, { method: 'DELETE' })
+  }
+
+  private async multipart(meta: object, mime: string, data: Uint8Array | string | Blob): Promise<{ id: string }> {
     const boundary = 'fincomp-' + Math.random().toString(36).slice(2)
     const body = new Blob([
       `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n`,

@@ -23,6 +23,8 @@ import {
   type TripDetail,
   type TripBlock,
   type TripRow,
+  type WishEdit,
+  type WishItem,
   type TripTotal,
   type UploadProgress,
   type YearSummary,
@@ -196,6 +198,41 @@ export class MockBackend implements Backend {
   async setKeepPdfCopies(on: boolean): Promise<void> {
     await wait(100)
     this.keepCopies = on
+  }
+
+  private wishes: WishItem[] = [
+    { key: 'w-demo1', item: 'Noise-cancelling headphones', price: 1299, priceText: '1299', link: 'https://example.com/headphones', photo: '', added: '2026-11-02' },
+    { key: 'w-demo2', item: 'Running shoes (2 pairs)', price: 798, priceText: '=399*2', link: '', photo: '', added: '2026-11-20' },
+  ]
+
+  async listWishlist(): Promise<WishItem[]> {
+    await wait(80)
+    return clone(this.wishes).reverse()
+  }
+
+  async saveWishItem(edit: WishEdit): Promise<void> {
+    await wait(150)
+    const text = edit.priceText.trim()
+    // Demo only: plain arithmetic, like Google Sheets would work out.
+    const price = /^=[\d\s.+\-*/()]+$/.test(text) ? Number(new Function(`return (${text.slice(1)})`)()) : text.startsWith('=') ? null : Number(text)
+    const item: WishItem = { key: edit.key ?? `w-${Date.now()}`, item: edit.item, priceText: text, price: Number.isFinite(price) ? price : null,
+      link: edit.link, photo: edit.photo, added: this.wishes.find((w) => w.key === edit.key)?.added ?? new Date().toISOString().slice(0, 10) }
+    const i = this.wishes.findIndex((w) => w.key === item.key)
+    if (i >= 0) this.wishes[i] = item
+    else this.wishes.push(item)
+  }
+
+  async deleteWishItem(key: string): Promise<void> {
+    await wait(100)
+    this.wishes = this.wishes.filter((w) => w.key !== key)
+  }
+
+  async uploadWishPhoto(photo: Blob): Promise<string> {
+    return URL.createObjectURL(photo)
+  }
+
+  async wishPhotoUrl(photo: string): Promise<string> {
+    return photo
   }
 
   async listCategories(): Promise<string[]> {

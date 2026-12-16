@@ -223,6 +223,21 @@ export interface TripRow {
 /** A trip tab's block: RM spending, paid back to you, or the i-th currency's spending. */
 export type TripBlock = 'spend' | 'paid' | `cash${number}`
 
+export interface WishItem {
+  key: string
+  item: string
+  /** What the price works out to; null when its formula gives an error. */
+  price: number | null
+  /** What was typed: a number, or a formula starting with "=". */
+  priceText: string
+  link: string
+  /** A Drive photo (its link) or a picture's web address; "" for none. */
+  photo: string
+  added: string
+}
+
+export type WishEdit = Pick<WishItem, 'item' | 'priceText' | 'link' | 'photo'> & { key?: string }
+
 export interface TripDetail {
   name: string
   start: string
@@ -369,6 +384,16 @@ export interface Backend {
   /** Keep a copy of each uploaded PDF in Drive › fincomp › statements (off: read, then discarded). */
   getKeepPdfCopies(): Promise<boolean>
   setKeepPdfCopies(on: boolean): Promise<void>
+
+  /** Things you want to buy (the Wishlist tab of fincomp Settings), newest first. */
+  listWishlist(): Promise<WishItem[]>
+  /** Add (no key) or change one item. `price` is a number or a formula ("=1299*2"). */
+  saveWishItem(item: WishEdit): Promise<void>
+  deleteWishItem(key: string): Promise<void>
+  /** Keep a photo (already made small) in Drive › fincomp › wishlist; returns what goes in `photo`. */
+  uploadWishPhoto(photo: Blob): Promise<string>
+  /** Something an <img> can show for an item's `photo`. */
+  wishPhotoUrl(photo: string): Promise<string>
 
   /** Years that have a spreadsheet, oldest first. */
   listYears(): Promise<number[]>

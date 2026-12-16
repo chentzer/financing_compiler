@@ -4,6 +4,7 @@ import { href } from '../app/router'
 import type { YearSummary } from '../data/Backend'
 import { ErrorBox, Loading } from '../components/ui'
 import { Bars } from './Month'
+import { wishTotal } from './Wishlist'
 
 export function Home() {
   const load = useLoad(async (b) => {
@@ -16,6 +17,7 @@ export function Home() {
   })
   // Every year, for this year's card and the to-date one (2 reads a year).
   const years = useLoad(async (b) => Promise.all((await b.listYears()).map((y) => b.yearSummary(y))))
+  const wishes = useLoad((b) => b.listWishlist())
 
   if (load.error) return <ErrorBox message={load.error} retry={load.reload} />
   if (!load.data) return <Loading />
@@ -69,6 +71,20 @@ export function Home() {
       {years.error && <ErrorBox message={years.error} retry={years.reload} />}
       {!years.data && !years.error && <Loading />}
       {years.data && years.data.length > 0 && <YearCards years={years.data} />}
+
+      {wishes.data && wishes.data.length > 0 && (
+        <a className="card summary-card" href={href({ name: 'wishlist' })}>
+          <div className="eyebrow">Wishlist</div>
+          <div className="final">
+            <span className="label">To buy</span>
+            <span className="amount neg">{rm(wishTotal(wishes.data).total)}</span>
+          </div>
+          <p className="muted small">
+            {wishes.data.length} {wishes.data.length === 1 ? 'item' : 'items'}
+          </p>
+          <span className="link-hint">See wishlist →</span>
+        </a>
+      )}
     </div>
   )
 }

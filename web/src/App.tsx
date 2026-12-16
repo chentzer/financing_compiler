@@ -17,6 +17,7 @@ import { startTour, Tour } from './components/Tour'
 import { useStored } from './app/store'
 import type { UploadProgress } from './data/Backend'
 import { Upload } from './screens/Upload'
+import { Wishlist } from './screens/Wishlist'
 
 const TITLES: Record<Route['name'], string> = {
   home: 'FinMerge',
@@ -28,6 +29,7 @@ const TITLES: Record<Route['name'], string> = {
   trips: 'Trips',
   investments: 'Investments',
   sheets: 'Sheets',
+  wishlist: 'Wishlist',
   settings: 'Settings',
 }
 
@@ -92,7 +94,7 @@ function Shell({ account, demo }: { account: React.ReactNode; demo: boolean }) {
     { key: 'accounts', route: lastAccounts, label: 'Accounts', icon: '▦' },
     { key: 'upload', route: { name: 'upload' }, label: busy && progress ? `${Math.round(progress.fraction * 100)}%` : 'Upload', icon: '⇪', primary: true, working: busy },
     { key: 'cards', route: { name: 'cards' }, label: 'To Update', icon: '✎', badge: open },
-    { key: 'sheets', route: lastSheets, label: 'Sheets', icon: '▤' },
+    { key: 'sheets', route: lastSheets, label: 'Lists', icon: '▤' },
   ]
   const subs = hub === 'accounts' || hub === 'sheets' ? SUBS[hub] : null
 
@@ -141,7 +143,7 @@ function Shell({ account, demo }: { account: React.ReactNode; demo: boolean }) {
             </a>
           </div>
           {subs && (
-            <nav className="subtabs" aria-label={hub === 'accounts' ? 'Accounts' : 'Sheets'} data-tour={`subtabs-${hub}`}>
+            <nav className="subtabs" aria-label={hub === 'accounts' ? 'Accounts' : 'Lists'} data-tour={`subtabs-${hub}`}>
               {subs.map((s) => (
                 <a key={s.label} href={href(s.route)} className={route.name === s.route.name ? 'subtab on' : 'subtab'}
                   aria-current={route.name === s.route.name ? 'page' : undefined}>
@@ -162,6 +164,7 @@ function Shell({ account, demo }: { account: React.ReactNode; demo: boolean }) {
           {route.name === 'investments' && <Sheets sheet={route.sheet} section="investments" />}
           {route.name === 'sheets' && <Sheets sheet={route.sheet} />}
           {route.name === 'settings' && <Settings tab={route.tab} account={account} />}
+          {route.name === 'wishlist' && <Wishlist />}
         </div>
       </main>
       <Tour />
@@ -188,7 +191,7 @@ interface Tab {
 /** Which bottom tab a page belongs to (Settings: none, it's in the header). */
 const HUB_OF: Record<Route['name'], Hub | null> = {
   search: null, home: 'home', month: 'accounts', year: 'accounts', trips: 'accounts', upload: 'upload', cards: 'cards',
-  investments: 'sheets', sheets: 'sheets', settings: null,
+  investments: 'sheets', sheets: 'sheets', wishlist: 'sheets', settings: null,
 }
 
 /** The pages inside a hub, as tabs across its top: all visible, nothing behind "More". */
@@ -201,6 +204,7 @@ const SUBS: Record<'accounts' | 'sheets', { route: Route; label: string }[]> = {
   sheets: [
     { route: { name: 'investments' }, label: 'Investments' },
     { route: { name: 'sheets' }, label: 'Other sheets' },
+    { route: { name: 'wishlist' }, label: 'Wishlist' },
   ],
 }
 
