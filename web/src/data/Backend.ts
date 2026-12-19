@@ -43,7 +43,12 @@ export const STATEMENT_SOURCES: { key: string; label: string }[] = [
 
 export type Kind = 'spend' | 'earn'
 /** source -> month ("2026-09") -> transactions read from its statements. */
-export type StatementMonths = Record<string, Record<string, number>>
+/** Banks and wallets: transactions per source and month ("2026-09"). Credit cards: per card, transactions per
+ * statement month (the month the statement is dated), so a statement that spans two months ticks one. */
+export interface StatementMonths {
+  banks: Record<string, Record<string, number>>
+  cards: { source: string; last4: string; months: Record<string, number> }[]
+}
 /** What a card still needs: "purpose" (Item is only "Transfer"/"QR payment") and/or "category". */
 export type Need = 'purpose' | 'category'
 
@@ -226,17 +231,23 @@ export type TripBlock = 'spend' | 'paid' | `cash${number}`
 export interface WishItem {
   key: string
   item: string
-  /** What the price works out to; null when its formula gives an error. */
+  /** What the price works out to, in `currency`; null when its formula gives an error. */
   price: number | null
   /** What was typed: a number, or a formula starting with "=". */
   priceText: string
+  /** A 3-letter code like "USD"; "" for RM. */
+  currency: string
+  /** The price in RM (Google's current rate for other currencies); null while that isn't known. */
+  priceRm: number | null
   link: string
   /** A Drive photo (its link) or a picture's web address; "" for none. */
   photo: string
   added: string
+  /** Buy by this day (YYYY-MM-DD); "" for none. */
+  deadline: string
 }
 
-export type WishEdit = Pick<WishItem, 'item' | 'priceText' | 'link' | 'photo'> & { key?: string }
+export type WishEdit = Pick<WishItem, 'item' | 'priceText' | 'currency' | 'link' | 'photo' | 'deadline'> & { key?: string }
 
 export interface TripDetail {
   name: string

@@ -327,19 +327,56 @@ function addMonths(ym: string, by: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-/** Which of your banks' statements are in for a month: ticked once the month has rows from that
- * bank. Your banks are the ones with statements within six months of it. Defaults to last month
- * (statements come out after the month ends). */
+interface CheckItem {
+  key: string
+  name: string
+  detail?: string
+  rows: number
+}
+
+function CheckGroup({ title, items }: { title?: string; items: CheckItem[] }) {
+  return (
+    <>
+      {title && <h4 className="check-group">{title}</h4>}
+      <ul className="check-list">
+        {items.map((b) => (
+          <li key={b.key} className={b.rows ? 'done' : ''}>
+            <span className="check-mark" aria-hidden>
+              {b.rows ? '✓' : ''}
+            </span>
+            <span className="check-name">
+              {b.name}
+              <span className="muted small">
+                {b.detail && `${b.detail} · `}
+                {b.rows ? `${b.rows} ${b.rows === 1 ? 'transaction' : 'transactions'}` : 'Not uploaded yet'}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+/** Which of your statements are in for a month. A bank is ticked once the month has rows from it; a
+ * credit card once its statement dated that month is in. Yours are the ones with statements within
+ * six months of it. Defaults to last month (statements come out after the month ends). */
 function Checklist() {
   const load = useLoad((b) => b.statementMonths())
   const [month, setMonth] = useStored('upload.checkMonth', addMonths(new Date().toISOString().slice(0, 7), -1))
   const [y, m] = month.split('-').map(Number)
   const near = new Set(Array.from({ length: 13 }, (_, i) => addMonths(month, i - 6)))
-  const banks = Object.entries(load.data ?? {})
+  const banks: CheckItem[] = Object.entries(load.data?.banks ?? {})
     .filter(([, months]) => Object.keys(months).some((x) => near.has(x)))
-    .map(([source, months]) => ({ source, rows: months[month] ?? 0 }))
-    .sort((a, b) => a.source.localeCompare(b.source))
-  const done = banks.filter((b) => b.rows > 0).length
+    .map(([source, months]) => ({ key: source, name: source, rows: months[month] ?? 0 }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  // Numbered over every card you've uploaded, so "Credit card 2" stays card 2 in any month.
+  const cards: CheckItem[] = (load.data?.cards ?? [])
+    .map((c, i) => ({ c, name: `Credit card ${i + 1}` }))
+    .filter(({ c }) => Object.keys(c.months).some((x) => near.has(x)))
+    .map(({ c, name }) => ({ key: `${c.source}|${c.last4}`, name, detail: `${c.source} ···${c.last4}`, rows: c.months[month] ?? 0 }))
+  const all = [...banks, ...cards]
+  const done = all.filter((b) => b.rows > 0).length
   return (
     <section className="card checklist" aria-labelledby="checklist-title">
       <div className="month-nav" data-tour="upload-checklist">
@@ -355,26 +392,15 @@ function Checklist() {
         <p className="small">Couldn't read your uploads: {load.error}</p>
       ) : !load.data ? (
         <p className="muted small">Checking your uploads…</p>
-      ) : !banks.length ? (
-        <p className="muted small">Your banks show up here once you've uploaded a statement from around this month.</p>
+      ) : !all.length ? (
+        <p className="muted small">Your banks and cards show up here once you've uploaded a statement from around this month.</p>
       ) : (
         <>
           <p className="muted small">
-            {done === banks.length ? 'All in.' : `${done} of ${banks.length} uploaded.`}
+            {done === all.length ? 'All in.' : `${done} of ${all.length} uploaded.`}
           </p>
-          <ul className="check-list">
-            {banks.map((b) => (
-              <li key={b.source} className={b.rows ? 'done' : ''}>
-                <span className="check-mark" aria-hidden>
-                  {b.rows ? '✓' : ''}
-                </span>
-                <span className="check-name">
-                  {b.source}
-                  <span className="muted small">{b.rows ? `${b.rows} ${b.rows === 1 ? 'transaction' : 'transactions'}` : 'Not uploaded yet'}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
+          {banks.length > 0 && <CheckGroup title={cards.length ? 'Banks and wallets' : undefined} items={banks} />}
+          {cards.length > 0 && <CheckGroup title="Credit cards" items={cards} />}
         </>
       )}
     </section>

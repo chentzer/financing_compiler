@@ -8,9 +8,11 @@ import { setStored } from './store'
  * Splitwise CSV, an accounts workbook) open the Upload screen and upload by
  * themselves. Android app: ShareInPlugin (android/.../ShareInPlugin.java).
  * Installed web app: the share_target in manifest.webmanifest, through sw.js.
+ * Android also takes shared text (a shop's product link): it opens a new
+ * wishlist item, filled in, for you to check and add.
  */
 interface ShareIn {
-  take(): Promise<{ files: { name: string; data: string }[] }>
+  take(): Promise<{ files: { name: string; data: string }[]; texts?: { text: string; subject?: string }[] }>
   addListener(event: 'shared', listener: () => void): Promise<PluginListenerHandle>
 }
 
@@ -33,12 +35,44 @@ function upload(files: UploadFile[]): void {
   go({ name: 'upload' })
 }
 
+export interface WishDraft {
+  item: string
+  link: string
+  priceText: string
+}
+
+/** A shop's share text ("Check out Desk Lamp for RM59.90! https://...") as a wishlist item to check. */
+export function wishDraft(text: string, subject = ''): WishDraft {
+  const link = text.match(/https?:\/\/[^\s<>"']+/i)?.[0].replace(/[).,!?]+$/, '') ?? ''
+  const price = text.match(/(?:RM|MYR)\s?([\d,]+(?:\.\d{1,2})?)/i)?.[1].replace(/,/g, '') ?? ''
+  const rest = text
+    .replace(link, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^check (this )?out:?\s*/i, '') // shop wording around the name
+    .replace(/\s*\(?\b(for )?(RM|MYR)\s?[\d,]+(\.\d{1,2})?\)?.*$/i, '')
+    .trim()
+    .replace(/[\s:,-]+$/, '')
+  const item = (subject.trim() || rest).slice(0, 200)
+  return { item, link, priceText: price }
+}
+
+/** Open Lists › Wishlist with the shared item filled in (nothing is saved until you tap Add). */
+function wish(texts: { text: string; subject?: string }[]): void {
+  if (!texts.length) return
+  const last = texts[texts.length - 1]
+  setStored<WishDraft | undefined>('wishlist.shared', wishDraft(last.text, last.subject))
+  go({ name: 'wishlist' })
+}
+
 /** Start listening; call once after sign-in. Returns a stop function. */
 export function listenForShares(): () => void {
   if (Capacitor.isNativePlatform()) {
     const plugin = registerPlugin<ShareIn>('ShareIn')
     const pull = () =>
-      plugin.take().then(({ files }) => upload(files.map((f) => ({ name: f.name, data: bytes(f.data) }))), () => undefined)
+      plugin.take().then(({ files, texts }) => {
+        upload(files.map((f) => ({ name: f.name, data: bytes(f.data) })))
+        if (!files.length) wish(texts ?? [])
+      }, () => undefined)
     void pull() // shared while the app was closed
     const handle = plugin.addListener('shared', pull)
     return () => void handle.then((h) => h.remove())

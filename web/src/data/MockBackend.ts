@@ -1,3 +1,4 @@
+import { statementMonths } from './statements'
 import {
   CATEGORIES,
   IMPORTANCE,
@@ -201,8 +202,9 @@ export class MockBackend implements Backend {
   }
 
   private wishes: WishItem[] = [
-    { key: 'w-demo1', item: 'Noise-cancelling headphones', price: 1299, priceText: '1299', link: 'https://example.com/headphones', photo: '', added: '2026-11-02' },
-    { key: 'w-demo2', item: 'Running shoes (2 pairs)', price: 798, priceText: '=399*2', link: '', photo: '', added: '2026-11-20' },
+    { key: 'w-demo1', item: 'Noise-cancelling headphones', price: 1299, priceText: '1299', currency: '', priceRm: 1299, link: 'https://example.com/headphones', photo: '', added: '2026-11-02', deadline: '' },
+    { key: 'w-demo2', item: 'Running shoes (2 pairs)', price: 798, priceText: '=399*2', currency: '', priceRm: 798, link: '', photo: '', added: '2026-11-20', deadline: new Date(Date.now() + 4 * 864e5).toISOString().slice(0, 10) },
+    { key: 'w-demo3', item: 'Camera lens', price: 45800, priceText: '45800', currency: 'JPY', priceRm: 1374, link: '', photo: '', added: '2026-12-01', deadline: '2027-03-01' },
   ]
 
   async listWishlist(): Promise<WishItem[]> {
@@ -215,8 +217,12 @@ export class MockBackend implements Backend {
     const text = edit.priceText.trim()
     // Demo only: plain arithmetic, like Google Sheets would work out.
     const price = /^=[\d\s.+\-*/()]+$/.test(text) ? Number(new Function(`return (${text.slice(1)})`)()) : text.startsWith('=') ? null : Number(text)
-    const item: WishItem = { key: edit.key ?? `w-${Date.now()}`, item: edit.item, priceText: text, price: Number.isFinite(price) ? price : null,
-      link: edit.link, photo: edit.photo, added: this.wishes.find((w) => w.key === edit.key)?.added ?? new Date().toISOString().slice(0, 10) }
+    const ok = Number.isFinite(price) ? price : null
+    // Demo rates; the real app uses Google's current rate (GOOGLEFINANCE).
+    const rate: Record<string, number> = { '': 1, USD: 4.7, SGD: 3.5, JPY: 0.03, EUR: 5.1, GBP: 6, AUD: 3.1, THB: 0.13, KRW: 0.0033 }
+    const item: WishItem = { key: edit.key ?? `w-${Date.now()}`, item: edit.item, priceText: text, price: ok,
+      currency: edit.currency, priceRm: ok === null || !(edit.currency in rate) ? null : ok * rate[edit.currency],
+      link: edit.link, photo: edit.photo, deadline: edit.deadline, added: this.wishes.find((w) => w.key === edit.key)?.added ?? new Date().toISOString().slice(0, 10) }
     const i = this.wishes.findIndex((w) => w.key === item.key)
     if (i >= 0) this.wishes[i] = item
     else this.wishes.push(item)
@@ -443,13 +449,11 @@ export class MockBackend implements Backend {
 
   async statementMonths(): Promise<StatementMonths> {
     await wait(100)
-    const out: StatementMonths = {}
-    for (const r of this.s.rows) {
-      if (!r.source || r.source === 'Splitwise' || r.key.startsWith('m-')) continue
-      const m = (out[r.source] ??= {})
-      m[r.date.slice(0, 7)] = (m[r.date.slice(0, 7)] ?? 0) + 1
-    }
-    return out
+    // Demo: AEON Credit is one card, its statements dated the month of their rows.
+    return statementMonths(this.s.rows.filter((r) => !r.key.startsWith('m-')).map((r) => ({
+      date: r.date, source: r.source ?? '', account: r.source === 'AEON Credit' ? 'card ...4321' : '',
+      file: r.source === 'AEON Credit' ? `${new Date(`${r.date.slice(0, 7)}-01`).toLocaleString('en', { month: 'long' })} ${r.date.slice(0, 4)} e-statement.pdf` : '',
+    })))
   }
 
   async uploadStatements(files: UploadFile[], passwords: Passwords = {}, onProgress?: (p: UploadProgress) => void): Promise<UploadResult[]> {

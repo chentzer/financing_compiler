@@ -24,11 +24,14 @@ import java.util.List;
  * workbooks (XLSX) shared from another app arrive here. MainActivity hands
  * each share intent to receive(); the web app takes the files with take()
  * (on start, and whenever the "shared" event fires) and uploads them.
+ * A share with text and no file (a shop's product link) is kept as text: the
+ * web app opens it as a new wishlist item.
  */
 @CapacitorPlugin(name = "ShareIn")
 public class ShareInPlugin extends Plugin {
 
     private static final List<JSObject> pending = new ArrayList<>();
+    private static final List<JSObject> pendingTexts = new ArrayList<>();
     private static ShareInPlugin instance;
 
     @Override
@@ -44,6 +47,18 @@ public class ShareInPlugin extends Plugin {
         if (Intent.ACTION_SEND.equals(action)) {
             Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (uri != null) uris.add(uri);
+            CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if (uri == null && text != null && text.length() > 0) {
+                // A file always wins (some apps share CSVs as text/plain); only text alone is a link.
+                JSObject shared = new JSObject();
+                String s = text.toString();
+                shared.put("text", s.length() > 2000 ? s.substring(0, 2000) : s);
+                String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+                if (subject != null) shared.put("subject", subject.length() > 300 ? subject.substring(0, 300) : subject);
+                synchronized (pending) {
+                    pendingTexts.add(shared);
+                }
+            }
         } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
             ArrayList<Uri> list = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
             if (list != null) uris.addAll(list);
@@ -93,12 +108,16 @@ public class ShareInPlugin extends Plugin {
     @PluginMethod
     public void take(PluginCall call) {
         JSArray files = new JSArray();
+        JSArray texts = new JSArray();
         synchronized (pending) {
             for (JSObject f : pending) files.put(f);
             pending.clear();
+            for (JSObject t : pendingTexts) texts.put(t);
+            pendingTexts.clear();
         }
         JSObject result = new JSObject();
         result.put("files", files);
+        result.put("texts", texts);
         call.resolve(result);
     }
 }

@@ -64,6 +64,10 @@ cd web; npm install; npm run dev           # demo data at localhost:5173
   `pipeline.settle_splitwise`): the side uploaded later goes to Settings ›
   Removed; maybes and pairs already in the sheet get a "same as?" card
   (Different = Reviewed row "splitwise key~bank key").
+- Upload checklist (`web/src/data/statements.ts`, from the Ledger tab): banks
+  ticked by the month of their rows; credit cards (account "card ...1234") as
+  "Credit card 1, 2…" in the order first uploaded, ticked by the month their
+  statement is dated (file name, else its latest row).
 - `pipeline.py`: statements → parsed → dedupe → transfer pairing → account
   rows → tabs.
 - `combine.py`: dedupe overlapping statements, pair transfers between the
@@ -76,9 +80,14 @@ cd web; npm install; npm run dev           # demo data at localhost:5173
 - `settings.py`: the "fincomp Settings" sheet (Rules, People, Trips, Own
   payees, Lists, Sheets, Removed, Reviewed, hidden Ledger) ↔ `Config`. Passwords are in the
   Drive App Data folder, never in a sheet.
-  Its Wishlist tab (Lists › Wishlist in the app: Item | Price (RM) | Link |
-  Photo | Added | Key) is written by the web app only; a price can be a
-  formula ("=1299*2") that Sheets works out, and photos go in Drive ›
+  Its Wishlist tab (Lists › Wishlist in the app: Item | Price | Link |
+  Photo | Added | Key | Currency | Price (RM) | Deadline) is written by the web app
+  only; a price can be a formula ("=1299*2") that Sheets works out, H turns
+  other currencies into RM with GOOGLEFINANCE's live rate (the Home total
+  is in RM), items due within a week show in red (Android also gets a
+  local notification at 9 am a week before and on the day: `app/wishReminders.ts`),
+  a link shared to the Android app (text, no file) opens a filled-in new item
+  (`share.wishDraft`), and photos go in Drive ›
   fincomp › wishlist. Home shows the wishlist total.
 - `suggest.py`: category suggestions for To Update cards (your past rows,
   then common shop words). Categories are the user's list (Settings ›

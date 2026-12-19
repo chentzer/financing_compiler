@@ -5,6 +5,8 @@ import type { YearSummary } from '../data/Backend'
 import { ErrorBox, Loading } from '../components/ui'
 import { Bars } from './Month'
 import { wishTotal } from './Wishlist'
+import { dueSoon, planWishReminders } from '../app/wishReminders'
+import { useEffect } from 'react'
 
 export function Home() {
   const load = useLoad(async (b) => {
@@ -18,6 +20,9 @@ export function Home() {
   // Every year, for this year's card and the to-date one (2 reads a year).
   const years = useLoad(async (b) => Promise.all((await b.listYears()).map((y) => b.yearSummary(y))))
   const wishes = useLoad((b) => b.listWishlist())
+  useEffect(() => {
+    if (wishes.data) planWishReminders(wishes.data)
+  }, [wishes.data])
 
   if (load.error) return <ErrorBox message={load.error} retry={load.reload} />
   if (!load.data) return <Loading />
@@ -82,6 +87,11 @@ export function Home() {
           <p className="muted small">
             {wishes.data.length} {wishes.data.length === 1 ? 'item' : 'items'}
           </p>
+          {wishes.data.some(dueSoon) && (
+            <p className="due-soon">
+              Due within a week: {wishes.data.filter(dueSoon).map((w) => w.item).join(', ')}
+            </p>
+          )}
           <span className="link-hint">See wishlist →</span>
         </a>
       )}
