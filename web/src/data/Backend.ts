@@ -228,6 +228,16 @@ export interface TripRow {
 /** A trip tab's block: RM spending, paid back to you, or the i-th currency's spending. */
 export type TripBlock = 'spend' | 'paid' | `cash${number}`
 
+/** What a payment was for, typed when you paid, so the To Update card can fill itself in later. */
+export interface SpendNote {
+  key: string
+  date: string // YYYY-MM-DD
+  /** RM, positive. */
+  amount: number
+  note: string
+  category: Category | ''
+}
+
 export interface WishItem {
   key: string
   item: string
@@ -297,6 +307,7 @@ export interface CustomSheet {
   name: string
   year: number
   /** RM tables count towards the Year End Summary as this; "" = not counted. */
+  /** '' = not counted. Investment sheets never count (their money is already spending in the month tabs). */
   counts: '' | 'earnings' | 'spending'
   tables: SheetTable[]
   /** Groups sheets in the app; "Investments" ones are on their own tab. */
@@ -319,6 +330,10 @@ export function sheetCategory(s: Pick<CustomSheet, 'name' | 'category'>): string
   return text.replace(/\s*\(?\b(19|20)\d{2}\)?\s*$/, '').trim() || text
 }
 export const isInvestment = (s: Pick<CustomSheet, 'name' | 'category'>) => sheetCategory(s).toLowerCase() === INVESTMENTS.toLowerCase()
+/** What a sheet really counts as: investment sheets never count (fincomp's custom.summary_refs skips them too). */
+export const countsAs = (s: Pick<CustomSheet, 'name' | 'category' | 'counts'>): CustomSheet['counts'] => (isInvestment(s) ? '' : s.counts)
+/** A spending category for money put into investments (e.g. transfers to moomoo). */
+export const isInvestCategory = (c: string) => /invest/i.test(c)
 
 export interface SheetRow {
   key: string
@@ -395,6 +410,20 @@ export interface Backend {
   /** Keep a copy of each uploaded PDF in Drive › fincomp › statements (off: read, then discarded). */
   getKeepPdfCopies(): Promise<boolean>
   setKeepPdfCopies(on: boolean): Promise<void>
+
+  /** Notes typed when paying (the Notes tab of fincomp Settings), newest first. A note is deleted once
+   * the card it matched is saved. */
+  listNotes(): Promise<SpendNote[]>
+  saveNote(note: Omit<SpendNote, 'key'> & { key?: string }): Promise<void>
+  deleteNote(key: string): Promise<void>
+
+  /** A year's accounts spreadsheet as an Excel file (every tab, values and formulas). */
+  exportYear(year: number): Promise<{ name: string; blob: Blob }>
+
+  /** Keys of spendings you marked as big purchases (the Big purchases tab of fincomp Settings). */
+  bigKeys(): Promise<string[]>
+  /** Mark or unmark a spending as a big purchase; the tab keeps its date, item and amount for reading. */
+  setBig(row: Pick<Row, 'key' | 'date' | 'item' | 'amount'>, big: boolean): Promise<void>
 
   /** Things you want to buy (the Wishlist tab of fincomp Settings), newest first. */
   listWishlist(): Promise<WishItem[]>

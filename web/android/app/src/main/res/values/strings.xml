@@ -4,4 +4,6 @@
     <string name="title_activity_main">FinMerge</string>
     <string name="package_name">com.chentzer.fincomp</string>
     <string name="custom_url_scheme">com.chentzer.fincomp</string>
+    <string name="shortcut_note_short">Add note</string>
+    <string name="shortcut_note_long">Note what you paid for</string>
 </resources>

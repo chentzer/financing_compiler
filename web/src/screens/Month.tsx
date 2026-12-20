@@ -16,6 +16,8 @@ export function Month({ year, month }: { year?: number; month?: number }) {
   const target =
     (year && list.find((m) => m.year === year && m.month === month)) ||
     list.find((m) => m.year === now.getFullYear() && m.month === now.getMonth() + 1) ||
+    // The latest month before now: a trip planned ahead makes tabs for future months.
+    list.filter((m) => m.year * 12 + m.month <= now.getFullYear() * 12 + now.getMonth() + 1).at(-1) ||
     list.at(-1)
 
   if (months.error) return <ErrorBox message={months.error} retry={months.reload} />
@@ -224,6 +226,15 @@ export function RowList({ title, rows, onTap, withYear }: { title: string; rows:
   )
 }
 
+/** Marks a spending as a big purchase: listed on Accounts › Year, totals unchanged. */
+export function BigButton({ on, onChange }: { on: boolean; onChange(on: boolean): void }) {
+  return (
+    <button type="button" className={on ? 'btn big-btn on' : 'btn big-btn'} aria-pressed={on} onClick={() => onChange(!on)}>
+      <span aria-hidden>{on ? '★' : '☆'}</span> {on ? 'Big purchase' : 'Mark as big purchase'}
+    </button>
+  )
+}
+
 export function EditRow({ row, onClose }: { row: Row; onClose(): void }) {
   const { backend, changed, toast, later } = useData()
   const [, setHidden] = useStored<string[]>('rows.hidden', [])
@@ -231,7 +242,10 @@ export function EditRow({ row, onClose }: { row: Row; onClose(): void }) {
     date: row.date, item: row.item, category: row.category, importance: row.importance, remarks: row.remarks, source: row.source,
   })
   const [amount, setAmount] = useState(String(row.amount))
-  const trips = useLoad((b) => b.getSettings().then((s) => s.trips))
+  const trips = useLoad((b) => b.getSettings().then((s) => [...s.trips].sort((x, y) => y.start.localeCompare(x.start)))) // newest first
+  const bigNow = useLoad((b) => b.bigKeys().then((k) => k.includes(row.key)), [row.key])
+  const [big, setBig] = useState<boolean>()
+  const isBig = big ?? bigNow.data ?? false
   const [moveTo, setMoveTo] = useState(row.trip ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -250,6 +264,7 @@ export function EditRow({ row, onClose }: { row: Row; onClose(): void }) {
     try {
       const common = { date: f.date !== row.date ? f.date : undefined, amount: Number(amount) !== row.amount ? Number(amount) : undefined }
       await backend.editRow(row.key, isSpend ? { ...f, ...common, date: common.date } : { item: f.item, remarks: f.remarks, source: f.source, ...common })
+      if (big !== undefined && big !== bigNow.data) await backend.setBig({ key: row.key, date: f.date, item: f.item, amount: Number(amount) }, big)
       if (moveTo !== (row.trip ?? '')) await backend.moveRow(row.key, moveTo || null)
       const otherMonth = common.date && common.date.slice(0, 7) !== row.date.slice(0, 7)
       toast(moveTo !== (row.trip ?? '') ? (moveTo ? `Moved to ${moveTo}` : 'Moved back to its month') : otherMonth ? `Moved to ${monthName(+common.date!.slice(0, 4), +common.date!.slice(5, 7))}` : 'Row updated')
@@ -293,6 +308,7 @@ export function EditRow({ row, onClose }: { row: Row; onClose(): void }) {
             <Field label="Importance">
               <Chips label="Importance" options={IMPORTANCE} value={f.importance} onChange={(v) => setF({ ...f, importance: v })} />
             </Field>
+            {!byHand && <BigButton on={isBig} onChange={setBig} />}
           </>
         )}
         <SourceField value={f.source} onChange={(source) => setF({ ...f, source })} />
@@ -347,7 +363,7 @@ function SourceField({ value, onChange }: { value: string; onChange(v: string): 
 
 function AddRow({ year, month, onClose }: { year: number; month: number; onClose(): void }) {
   const { backend, changed, toast } = useData()
-  const trips = useLoad((b) => b.getSettings().then((s) => s.trips))
+  const trips = useLoad((b) => b.getSettings().then((s) => [...s.trips].sort((x, y) => y.start.localeCompare(x.start)))) // newest first
   const today = new Date()
   const inMonth = today.getFullYear() === year && today.getMonth() + 1 === month
   const firstDay = `${year}-${String(month).padStart(2, '0')}-01`

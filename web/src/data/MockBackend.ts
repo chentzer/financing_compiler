@@ -24,6 +24,7 @@ import {
   type TripDetail,
   type TripBlock,
   type TripRow,
+  type SpendNote,
   type WishEdit,
   type WishItem,
   type TripTotal,
@@ -106,6 +107,14 @@ export class MockBackend implements Backend {
       year, months, earnings, spendings, trips, final: Math.round((earnings - spendings - trips) * 100) / 100,
       byCategory: [...cats].map(([name, amount]) => ({ name, amount })).filter((c) => c.amount > 0).sort((a, b) => b.amount - a.amount),
     }
+  }
+
+  async exportYear(year: number): Promise<{ name: string; blob: Blob }> {
+    await wait(300)
+    // Demo: a CSV of the year's rows stands in for the spreadsheet.
+    const rows = this.s.rows.filter((r) => r.date.startsWith(`${year}-`))
+    const csv = ['Date,Item,Kind,Amount,Category,Source', ...rows.map((r) => [r.date, r.item, r.kind, r.amount, r.category, r.source].map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`).join(','))].join('\n')
+    return { name: `${year} Accounts (demo).csv`, blob: new Blob([csv], { type: 'text/csv' }) }
   }
 
   async listTrips(): Promise<TripTotal[]> {
@@ -199,6 +208,39 @@ export class MockBackend implements Backend {
   async setKeepPdfCopies(on: boolean): Promise<void> {
     await wait(100)
     this.keepCopies = on
+  }
+
+  private notes: SpendNote[] = []
+
+  async listNotes(): Promise<SpendNote[]> {
+    await wait(60)
+    return clone(this.notes).reverse()
+  }
+
+  async saveNote(note: Omit<SpendNote, 'key'> & { key?: string }): Promise<void> {
+    await wait(120)
+    const n = { ...note, key: note.key ?? `n-${Date.now()}` }
+    const i = this.notes.findIndex((x) => x.key === n.key)
+    if (i >= 0) this.notes[i] = n
+    else this.notes.push(n)
+  }
+
+  async deleteNote(key: string): Promise<void> {
+    await wait(80)
+    this.notes = this.notes.filter((n) => n.key !== key)
+  }
+
+  private big: string[] = []
+
+  async bigKeys(): Promise<string[]> {
+    await wait(60)
+    return [...this.big]
+  }
+
+  async setBig(row: Pick<Row, 'key'>, big: boolean): Promise<void> {
+    await wait(100)
+    this.big = this.big.filter((k) => k !== row.key)
+    if (big) this.big.push(row.key)
   }
 
   private wishes: WishItem[] = [

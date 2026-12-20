@@ -12,7 +12,7 @@ import { setStored } from './store'
  * wishlist item, filled in, for you to check and add.
  */
 interface ShareIn {
-  take(): Promise<{ files: { name: string; data: string }[]; texts?: { text: string; subject?: string }[] }>
+  take(): Promise<{ files: { name: string; data: string }[]; texts?: { text: string; subject?: string }[]; note?: boolean }>
   addListener(event: 'shared', listener: () => void): Promise<PluginListenerHandle>
 }
 
@@ -69,9 +69,14 @@ export function listenForShares(): () => void {
   if (Capacitor.isNativePlatform()) {
     const plugin = registerPlugin<ShareIn>('ShareIn')
     const pull = () =>
-      plugin.take().then(({ files, texts }) => {
+      plugin.take().then(({ files, texts, note }) => {
         upload(files.map((f) => ({ name: f.name, data: bytes(f.data) })))
         if (!files.length) wish(texts ?? [])
+        if (note) {
+          // The "Add note" shortcut: Home opens the note form.
+          setStored('notes.open', true)
+          go({ name: 'home' })
+        }
       }, () => undefined)
     void pull() // shared while the app was closed
     const handle = plugin.addListener('shared', pull)

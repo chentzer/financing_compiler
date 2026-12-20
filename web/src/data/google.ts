@@ -157,6 +157,13 @@ export class Google {
     return r.blob()
   }
 
+  /** A Google file converted by Drive, e.g. a spreadsheet as .xlsx. */
+  async exportFile(id: string, mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'): Promise<Blob> {
+    const r = await fetch(`${DRIVE}/${id}/export?mimeType=${encodeURIComponent(mime)}`, { headers: { Authorization: `Bearer ${await this.token()}` } })
+    if (!r.ok) throw new GoogleError(r.status, `Google: ${r.status} ${r.statusText}`)
+    return r.blob()
+  }
+
   async deleteFile(id: string): Promise<void> {
     await this.call(`${DRIVE}/${id}`, { method: 'DELETE' })
   }

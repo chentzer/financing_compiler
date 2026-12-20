@@ -13,6 +13,7 @@ Pure plans, like sheetplan.py: values in, requests out.
 
 from __future__ import annotations
 
+import re
 import uuid
 
 from .accounts import COLOURS, quote
@@ -187,11 +188,22 @@ def remove(sheet: CustomSheet, sheet_id: int, values: dict[str, list[list]], key
                              "shiftDimension": "ROWS"}}]
 
 
+# Same words as Backend.ts GROUPS: a sheet about investments, whatever it is called.
+_INVEST = re.compile(r"invest|stock|share|unit trust|crypto|\basb\b|\bepf\b|dividend", re.I)
+
+
+def is_investment(sheet: CustomSheet) -> bool:
+    if sheet.category:
+        return sheet.category.strip().lower() == "investments"
+    return bool(_INVEST.search(sheet.name))
+
+
 def summary_refs(sheets: list[CustomSheet], titles: set[str], year: int) -> tuple[list[str], list[str]]:
-    """Cells to add to the Year End Summary: (earnings, spending)."""
+    """Cells to add to the Year End Summary: (earnings, spending). Investment sheets never count:
+    the money put in is already spending in the month tabs (the transfer out)."""
     earn, spend = [], []
     for s in sheets:
-        if s.year != year or s.name not in titles or s.counts not in ("earnings", "spending"):
+        if s.year != year or s.name not in titles or s.counts not in ("earnings", "spending") or is_investment(s):
             continue
         refs = [f"{quote(s.name)}!{total_cell(i)}" for i, t in enumerate(s.tables) if is_rm(t.currency)]
         (earn if s.counts == "earnings" else spend).extend(refs)

@@ -32,6 +32,9 @@ public class ShareInPlugin extends Plugin {
 
     private static final List<JSObject> pending = new ArrayList<>();
     private static final List<JSObject> pendingTexts = new ArrayList<>();
+    /** The "Add note" shortcut (res/xml/shortcuts.xml) was tapped. */
+    static final String ADD_NOTE = "com.chentzer.fincomp.ADD_NOTE";
+    private static boolean noteRequested = false;
     private static ShareInPlugin instance;
 
     @Override
@@ -44,6 +47,14 @@ public class ShareInPlugin extends Plugin {
         if (intent == null) return;
         String action = intent.getAction();
         List<Uri> uris = new ArrayList<>();
+        if (ADD_NOTE.equals(action)) {
+            synchronized (pending) {
+                noteRequested = true;
+            }
+            intent.setAction(Intent.ACTION_MAIN); // once: rotating the screen must not open it again
+            if (instance != null) instance.notifyListeners("shared", new JSObject(), true);
+            return;
+        }
         if (Intent.ACTION_SEND.equals(action)) {
             Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (uri != null) uris.add(uri);
@@ -109,13 +120,15 @@ public class ShareInPlugin extends Plugin {
     public void take(PluginCall call) {
         JSArray files = new JSArray();
         JSArray texts = new JSArray();
+        JSObject result = new JSObject();
         synchronized (pending) {
             for (JSObject f : pending) files.put(f);
             pending.clear();
             for (JSObject t : pendingTexts) texts.put(t);
             pendingTexts.clear();
+            result.put("note", noteRequested);
+            noteRequested = false;
         }
-        JSObject result = new JSObject();
         result.put("files", files);
         result.put("texts", texts);
         call.resolve(result);

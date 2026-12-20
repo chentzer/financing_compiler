@@ -1287,6 +1287,10 @@ button.row:hover {
     border-color: transparent;
     box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent);
   }
+  /* Room under the last row so the floating button never covers it (rem: grows with text size). */
+  .month-grid {
+    padding-bottom: calc(4.5rem + 16px);
+  }
   /* To Update: the answer buttons stay at the bottom while the card scrolls. */
   .uc-actions {
     position: sticky;
@@ -1556,3 +1560,31 @@ span.wish-preview {
   font-size: 0.85rem;
   color: var(--muted);
 }
+.notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px 0;
+}
+.notes-head .list-title {
+  padding: 0;
+}
+.notes-empty {
+  padding: 4px 16px 16px;
+  margin: 0;
+}
+.note-hint {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+/* Big purchase: a toggle button on a spending; on = highlighted like a note. */
+.big-btn { align-self: flex-start; }
+.big-btn.on { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-ink); }
+.invest-nums { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; margin: 0.25rem 0 0; }
+.invest-nums dt { min-width: 0; }
+.invest-nums dd { margin: 0; text-align: right; white-space: nowrap; }

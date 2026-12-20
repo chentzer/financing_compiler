@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the FinMerge icon: "Add note" opens the note form (ShareInPlugin hands it to the web app). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_note"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_note_short"
+        android:shortcutLongLabel="@string/shortcut_note_long">
+        <intent
+            android:action="com.chentzer.fincomp.ADD_NOTE"
+            android:targetPackage="com.chentzer.fincomp"
+            android:targetClass="com.chentzer.fincomp.MainActivity" />
+    </shortcut>
+</shortcuts>

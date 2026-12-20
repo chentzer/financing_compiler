@@ -73,7 +73,7 @@ class CustomSheet:
 
     name: str
     year: int
-    counts: str = ""  # "earnings", "spending" or "" (not counted)
+    counts: str = ""  # "earnings", "spending" or "" (not counted); never for investment sheets
     tables: list[CustomTable] = field(default_factory=list)
     # What it's for, to group sheets in the app ("Chinese New Year", "Investments": its own tab).
     category: str = ""

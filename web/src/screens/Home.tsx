@@ -4,6 +4,7 @@ import { href } from '../app/router'
 import type { YearSummary } from '../data/Backend'
 import { ErrorBox, Loading } from '../components/ui'
 import { Bars } from './Month'
+import { NotesCard } from '../components/Notes'
 import { wishTotal } from './Wishlist'
 import { dueSoon, planWishReminders } from '../app/wishReminders'
 import { useEffect } from 'react'
@@ -12,8 +13,10 @@ export function Home() {
   const load = useLoad(async (b) => {
     const [months, cards] = await Promise.all([b.listMonths(), b.listCards()])
     const now = new Date()
-    const current =
-      months.find((m) => m.year === now.getFullYear() && m.month === now.getMonth() + 1) ?? months.at(-1)
+    // This month, else the latest one before it: a trip planned ahead makes tabs for future months.
+    const ym = now.getFullYear() * 12 + now.getMonth() + 1
+    const current = months.filter((m) => m.year * 12 + m.month <= ym).sort((a, b) => a.year * 12 + a.month - (b.year * 12 + b.month)).at(-1)
+      ?? months[0]
     const summary = current ? await b.monthSummary(current.year, current.month) : undefined
     return { summary, cards: cards.length }
   })
@@ -72,6 +75,8 @@ export function Home() {
           <span>Upload statements</span>
         </a>
       </div>
+
+      <NotesCard />
 
       {years.error && <ErrorBox message={years.error} retry={years.reload} />}
       {!years.data && !years.error && <Loading />}

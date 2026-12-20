@@ -174,3 +174,11 @@ def test_sheet_category_from_old_tab_names():
         "Investments", "Chinese New Year", "Chinese New Year", "New Years"]
     cfg = Config(sheets=[CustomSheet("Stocks", 2025, "", [CustomTable("Buys")], "Investments")])
     assert S.config_from_tabs(S.tabs_from_config(cfg)).sheets[0].category == "Investments"
+
+
+def test_investment_sheets_never_feed_the_year_end_summary():
+    # The money put in is already spending in the month tabs (the transfer out), so counting the sheet too
+    # would take it off twice, whatever an older "Counts as" says.
+    stocks = CustomSheet("Unit Trusts", 2026, "spending", [CustomTable("Unit Trusts", "RM", "Fund")])
+    tagged = CustomSheet("Bob's fund", 2026, "spending", [CustomTable("Fund", "RM", "Fund")], "Investments")
+    assert custom.summary_refs([stocks, tagged], {"Unit Trusts", "Bob's fund"}, 2026) == ([], [])

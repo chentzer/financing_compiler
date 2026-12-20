@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
 import { errorText, useData, useLoad } from '../app/context'
+import { matchNotes } from '../app/notes'
 import { useStored } from '../app/store'
-import { shortDate, signedRm } from '../app/format'
+import { rm, shortDate, signedRm } from '../app/format'
 import { href } from '../app/router'
 import { CategoryPicker } from '../components/CategoryPicker'
 import { Chips, Empty, ErrorBox, Field, Loading } from '../components/ui'
-import { IMPORTANCE, STATEMENT_SOURCES, type Card, type Category, type Importance } from '../data/Backend'
+import { IMPORTANCE, STATEMENT_SOURCES, type Card, type Category, type Importance, type SpendNote } from '../data/Backend'
+import { BigButton } from './Month'
 
 export function Cards() {
   const { later } = useData()
   const load = useLoad((b) => b.listCards())
+  const notes = useLoad((b) => b.listNotes())
   // Cards passed with "Later" in this visit; they stay open for next time.
   const [passed, setPassed] = useState<string[]>([])
   // Cards answered: hidden at once; the answer is written a few seconds later unless undone.
@@ -56,6 +59,7 @@ export function Cards() {
     )
   }
 
+  const matched = matchNotes(cards, notes.data ?? [])
   const n = cards.length - left.length + 1
   return (
     <div className="stack">
@@ -67,19 +71,36 @@ export function Cards() {
           <div style={{ width: `${((n - 1) / cards.length) * 100}%` }} />
         </div>
       </div>
-      <CardForm key={card.key} card={card} onLater={() => setPassed((p) => [...p, card.key])} onDone={(message, write) => done(card, message, write)} />
+      <CardForm key={card.key} card={card} note={matched.get(card.key)} onLater={() => setPassed((p) => [...p, card.key])} onDone={(message, write) => done(card, message, write)} />
     </div>
   )
 }
 
-function CardForm({ card, onLater, onDone }: { card: Card; onLater(): void; onDone(message: string, write: () => Promise<void>): void }) {
+function CardForm({ card, note, onLater, onDone }: {
+  card: Card
+  /** What you noted when you paid: fills in the answers (you still check and Save). */
+  note?: SpendNote
+  onLater(): void
+  onDone(message: string, write: () => Promise<void>): void
+}) {
   const { backend, changed } = useData()
   const needsPurpose = card.needs.includes('purpose')
   const needsCategory = card.needs.includes('category')
   const isSpend = card.kind === 'spend'
+  const [big, setBig] = useState(false)
+  const markBig = () => (big ? backend.setBig({ key: card.key, date: card.date, item: (needsPurpose && item.trim()) || card.item, amount: Math.abs(card.amount) }, true) : Promise.resolve())
 
-  const [item, setItem] = useState('')
-  const [category, setCategory] = useState<Category | ''>(card.category)
+  const [item, setItem] = useState(needsPurpose && note ? note.note : '')
+  const [category, setCategory] = useState<Category | ''>(card.category || (isSpend && note?.category) || '')
+  // Other payments that day, to help you remember this one.
+  const sameDay = useLoad((b) => {
+    const [y, m] = card.date.split('-').map(Number)
+    return b.monthRows(y, m).then((rows) => rows.filter((r) => r.date === card.date && r.key !== card.key))
+  })
+  /** A matched note is used up once its card is answered. */
+  const dropNote = async () => {
+    if (note) await backend.deleteNote(note.key)
+  }
   const [importance, setImportance] = useState<Importance | ''>(card.importance)
   const [same, setSame] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -146,6 +167,8 @@ function CardForm({ card, onLater, onDone }: { card: Card; onLater(): void; onDo
         if (complete) await backend.saveCard(card.key, answer)
         else await backend.keepAsIs(card.key)
         await backend.moveRow(card.key, to)
+        await markBig()
+        await dropNote()
         if (answer.sameForEvery) changed() // the new rule closed other cards too
       })
       return
@@ -172,6 +195,8 @@ function CardForm({ card, onLater, onDone }: { card: Card; onLater(): void; onDo
       onDone(same ? `Saved, and added a rule for ${who}` : 'Saved', async () => {
         await keepTwin()
         await backend.saveCard(card.key, answer)
+        await markBig()
+        await dropNote()
         if (same) changed() // the new rule closed other cards too
       })
     } else if (what === 'skip') {
@@ -210,6 +235,19 @@ function CardForm({ card, onLater, onDone }: { card: Card; onLater(): void; onDo
           {card.trip && <span className="muted"> · {card.trip}</span>}
         </dd>
       </dl>
+
+      {note && (
+        <p className="note-hint">
+          <strong>Your note</strong> ({shortDate(note.date)}, {rm(note.amount)}): {note.note}
+          {note.category && ` · ${note.category}`}
+        </p>
+      )}
+      {!!sameDay.data?.length && (
+        <p className="muted small">
+          Same day: {sameDay.data.slice(0, 5).map((r) => `${r.item} ${rm(Math.abs(r.amount))}`).join(' · ')}
+          {sameDay.data.length > 5 && ` and ${sameDay.data.length - 5} more`}
+        </p>
+      )}
 
       {card.twin && twinOpen && (
         <div className="twin-box" role="group" aria-labelledby={`twin-${card.key}`}>
@@ -253,6 +291,8 @@ function CardForm({ card, onLater, onDone }: { card: Card; onLater(): void; onDo
           <Chips label="Importance" options={IMPORTANCE} value={importance} onChange={setImportance} />
         </Field>
       )}
+
+      {isSpend && !twinOnly && <BigButton on={big} onChange={setBig} />}
 
       {!twinOnly && <label className="toggle">
         <input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} disabled={!complete} />

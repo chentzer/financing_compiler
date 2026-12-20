@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { errorText, useData, useLoad } from '../app/context'
-import { newestFirst, shortDate, todayIso } from '../app/format'
+import { newestFirst, rm, shortDate, todayIso } from '../app/format'
 import { go, href } from '../app/router'
 import { Chips, Empty, ErrorBox, Field, Loading, Sheet } from '../components/ui'
-import { INVESTMENTS, isInvestment, sheetCategory, type CustomSheet, type SheetRow, type SheetTable, type SheetTableRows } from '../data/Backend'
+import { INVESTMENTS, countsAs, isInvestCategory, isInvestment, sheetCategory, type CustomSheet, type SheetRow, type SheetTable, type SheetTableRows } from '../data/Backend'
 
-const COUNTS: Record<CustomSheet['counts'], string> = {
+const COUNTS: Record<ReturnType<typeof countsAs>, string> = {
   earnings: 'Counts as earnings',
   spending: 'Counts as spending',
   '': 'Not counted in totals',
@@ -27,14 +27,15 @@ function money(amount: number, currency: string): string {
 type Section = 'sheets' | 'investments'
 
 /** On: the sheet's RM tables are added to the year's earnings or spending (Year End Summary, Home). */
-function CountsToggle({ value, onChange, disabled, invest }: { value: CustomSheet['counts']; onChange(v: CustomSheet['counts']): void; disabled?: boolean; invest?: boolean }) {
-  // Money put into investments leaves your account like spending; other sheets (ang pao) are usually earnings.
-  const first = invest ? 'spending' : 'earnings'
+function CountsToggle({ sheet, onChange, disabled }: { sheet: Pick<CustomSheet, 'name' | 'category' | 'counts'>; onChange(v: CustomSheet['counts']): void; disabled?: boolean }) {
+  const value = countsAs(sheet)
+  // Investments never count: the transfer out is already spending (see the Investments card).
+  if (isInvestment(sheet)) return null
   return (
     <div className="stack tight">
       <label className="toggle">
         <input type="checkbox" checked={value !== ''} disabled={disabled}
-          onChange={(e) => onChange(e.target.checked ? first : '')} />
+          onChange={(e) => onChange(e.target.checked ? 'earnings' : '')} />
         <span className="switch" aria-hidden />
         <span>
           Count in the year's totals
@@ -42,7 +43,7 @@ function CountsToggle({ value, onChange, disabled, invest }: { value: CustomShee
         </span>
       </label>
       {value !== '' && (
-        <Chips<'earnings' | 'spending'> label="Counts as" options={['earnings', 'spending']} value={value}
+        <Chips<'earnings' | 'spending'> label="Counts as" options={['earnings', 'spending']} value={value as 'earnings' | 'spending'}
           names={{ earnings: 'As earnings', spending: 'As spending' }}
           onChange={(v) => !disabled && onChange(v || value)} />
       )}
@@ -73,6 +74,7 @@ function SheetList({ section }: { section: Section }) {
           ? 'Your investment sheets: what you put in, took out or earned, in tables of your own. Any sheet in the Investments category shows here.'
           : "Sheets of your own, next to the months in that year's spreadsheet: ang pao, a side business, savings for something. Each has one or more tables (Date, a name column, Amount, Remarks), in RM or another currency."}
       </p>
+      {invest && <InvestSavings />}
       <div className="btn-row">
         <button className="btn primary" onClick={() => setAdding(true)}>
           {invest ? '+ New investment sheet' : '+ New sheet'}
@@ -99,7 +101,7 @@ function SheetList({ section }: { section: Section }) {
                       <span>{s.tables.map((t) => t.name).filter((n) => n !== s.name).join(' · ') || `${s.tables.length} ${s.tables.length === 1 ? 'table' : 'tables'}`}</span>
                     </span>
                     <span className="row-sub">
-                      <span className={s.counts ? 'pos' : ''}>{COUNTS[s.counts]}</span>
+                      {!invest && <span className={countsAs(s) ? 'pos' : ''}>{COUNTS[countsAs(s)]}</span>}
                     </span>
                   </span>
                   <span className="chev" aria-hidden>
@@ -147,14 +149,14 @@ function SheetView({ name, section }: { name: string; section: Section }) {
         </button>
       </div>
       <h2 className="grow">
-        {sheet.name} <span className="muted small">{sheet.year} · {sheetCategory(sheet)} · {COUNTS[sheet.counts]}</span>
+        {sheet.name} <span className="muted small">{sheet.year} · {sheetCategory(sheet)}{isInvestment(sheet) ? '' : ` · ${COUNTS[countsAs(sheet)]}`}</span>
       </h2>
       <section className="card">
-        <CountsToggle value={sheet.counts} disabled={saving} invest={isInvestment(sheet)} onChange={async (counts) => {
+        <CountsToggle sheet={sheet} disabled={saving} onChange={async (counts) => {
           setSaving(true)
           try {
             await backend.saveSheet({ ...sheet, counts }, sheet.name)
-            toast(counts ? `Counted as ${counts}` : 'Not counted in totals')
+            toast(COUNTS[countsAs({ ...sheet, counts })])
             changed()
           } catch (e) {
             toast(errorText(e))
@@ -275,7 +277,7 @@ function SheetForm({ sheet, existing, section, onClose }: { sheet?: CustomSheet;
             {categories.map((c) => <option key={c} value={c} />)}
           </datalist>
         </Field>
-        <CountsToggle value={s.counts} invest={isInvestment(s)} onChange={(counts) => setS({ ...s, counts })} />
+        <CountsToggle sheet={s} onChange={(counts) => setS({ ...s, counts })} />
         <h3>Tables</h3>
         {s.tables.map((t, i) => (
           <div key={i} className="table-row">
@@ -391,5 +393,44 @@ function RowForm({ sheet, table, row, onClose }: { sheet: string; table: SheetTa
         </div>
       </form>
     </Sheet>
+  )
+}
+
+/** Final as Home shows it (money into investments counted as spending) and with that money counted as
+ * savings instead: spending rows whose category is an investment one (e.g. transfers to moomoo). */
+function InvestSavings() {
+  const load = useLoad(async (b) => Promise.all((await b.listYears()).map((y) => b.yearSummary(y))))
+  if (load.error) return <ErrorBox message={load.error} retry={load.reload} />
+  if (!load.data) return <Loading />
+  const now = new Date().getFullYear()
+  const invested = (s: (typeof load.data)[number]) => s.byCategory.filter((c) => isInvestCategory(c.name)).reduce((a, c) => a + c.amount, 0)
+  const thisYear = load.data.find((s) => s.year === now)
+  const sets = [
+    ...(thisYear ? [{ label: `${now} so far`, final: thisYear.final, put: invested(thisYear) }] : []),
+    { label: 'To date', final: load.data.reduce((a, s) => a + s.final, 0), put: load.data.reduce((a, s) => a + invested(s), 0) },
+  ]
+  return (
+    <section className="card stack tight" data-tour="invest-savings">
+      <h3>Investments as savings</h3>
+      {sets.map(({ label, final, put }) => (
+        <div key={label} className="invest-set">
+          <div className="eyebrow">{label}</div>
+          <dl className="invest-nums">
+            <dt>Final (investments as spending, as on Home)</dt>
+            <dd className={final < 0 ? 'neg' : ''}>{rm(final)}</dd>
+            <dt>Put into investments</dt>
+            <dd>{rm(put)}</dd>
+            <dt><strong>Final with investments as savings</strong></dt>
+            <dd className={final + put < 0 ? 'neg' : 'pos'}><strong>{rm(final + put)}</strong></dd>
+          </dl>
+        </div>
+      ))}
+      {sets.every((x) => x.put === 0) && (
+        <p className="muted small">
+          No spending has an investment category yet. Add a category called "Investments" (Settings › Lists) and give your
+          transfers to moomoo that category: tick "Same for every payment" on one card and later ones get it by themselves.
+        </p>
+      )}
+    </section>
   )
 }

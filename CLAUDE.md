@@ -64,6 +64,18 @@ cd web; npm install; npm run dev           # demo data at localhost:5173
   `pipeline.settle_splitwise`): the side uploaded later goes to Settings ›
   Removed; maybes and pairs already in the sheet get a "same as?" card
   (Different = Reviewed row "splitwise key~bank key").
+- Notes (Settings › Notes: Date | Amount (RM) | What for | Category | Key;
+  Home, or the Android "Add note" shortcut in `res/xml/shortcuts.xml`): what
+  a payment was for, typed when paying. A To Update card with the same RM
+  amount within 3 days is filled in from it (`app/notes.ts`); the note is
+  deleted once that card is saved. Cards also show the day's other payments.
+- Big purchases (Settings › Big purchases: Date | Item | Amount (RM) | Key):
+  spendings marked with the "Mark as big purchase" button (Month row sheet,
+  To Update card). Accounts › Year's "Big purchases" button lists that
+  year's (keys matched against every tab, so later edits show). Totals are
+  unchanged. Next to it, "Download <year> (.xlsx)" exports that year's
+  spreadsheet through Drive (`app/saveFile.ts`: a browser download; on
+  Android the share sheet, via @capacitor/filesystem + share).
 - Upload checklist (`web/src/data/statements.ts`, from the Ledger tab): banks
   ticked by the month of their rows; credit cards (account "card ...1234") as
   "Credit card 1, 2…" in the order first uploaded, ticked by the month their
@@ -98,7 +110,10 @@ cd web; npm install; npm run dev           # demo data at localhost:5173
   listed in Settings › Sheets; RM tables of a sheet that counts as
   earnings/spending feed the Year End Summary. Managed by fincomp once listed.
   Each has a category: the app groups Sheets by it, and "Investments" ones
-  get their own tab. Sheet and trip names are unique across years (an
+  get their own tab. Investment sheets never count in totals (the transfer
+  out, e.g. to moomoo, is already spending); the Investments tab shows Final
+  as on Home and Final with spending in an "Invest..." category counted as
+  savings (added back). Sheet and trip names are unique across years (an
   import from another year adds the year to a clashing name).
 - `old_accounts.py`: an accounts workbook the user kept by hand (template
   layout, .xlsx; zipfile + xml, no openpyxl) copied into the new layout as

@@ -38,6 +38,7 @@ import {
   type TripDetail,
   type TripBlock,
   type TripRow,
+  type SpendNote,
   type WishEdit,
   type WishItem,
   type TripTotal,
@@ -68,6 +69,12 @@ const TO_UPDATE = 'To Update'
 const SHEET_MIME = 'application/vnd.google-apps.spreadsheet'
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
   'October', 'November', 'December']
+const NOTES = 'Notes'
+const BIG = 'Big purchases'
+const BIG_RANGE = `'${BIG}'!A2:D`
+const BIG_HEADER = ['Date', 'Item', 'Amount (RM)', 'Key']
+const NOTES_RANGE = `'${NOTES}'!A2:E`
+const NOTES_HEADER = ['Date', 'Amount (RM)', 'What for', 'Category', 'Key']
 const WISHLIST = 'Wishlist'
 const WISHLIST_RANGE = `'${WISHLIST}'!A2:I`
 // Currency and its RM price came later: after Key, so older tabs keep their columns.
@@ -487,6 +494,12 @@ export class PyodideBackend implements Backend {
       .filter((c) => c.amount > 0)
       .sort((a, b) => b.amount - a.amount)
     return { ...y, byCategory }
+  }
+
+  async exportYear(year: number): Promise<{ name: string; blob: Blob }> {
+    const b = await this.book(year)
+    if (!b) throw new Error(`There is no ${year} Accounts spreadsheet yet.`)
+    return { name: `${year} Accounts.xlsx`, blob: await this.g.exportFile(b.id) }
   }
 
   async listTrips(): Promise<TripTotal[]> {
@@ -1074,6 +1087,57 @@ export class PyodideBackend implements Backend {
   async setKeepPdfCopies(on: boolean): Promise<void> {
     const prefs = await this.g.readAppData<Record<string, unknown>>(PREFS_FILE, {})
     await this.g.writeAppData(PREFS_FILE, { ...prefs, keepPdfCopies: on })
+  }
+
+  // ---- notes (fincomp Settings › Notes: Date | Amount (RM) | What for | Category | Key) -----------
+
+  async listNotes(): Promise<SpendNote[]> {
+    const id = await this.settingsBook()
+    if (!(await this.g.tabs(id)).some((t) => t.title === NOTES)) return []
+    const [rows] = await this.g.read(id, [NOTES_RANGE], 'UNFORMATTED_VALUE')
+    return rows
+      .filter((r) => s(r[4]) && typeof r[1] === 'number')
+      .map((r) => ({ date: sheetDate(r[0]), amount: r[1] as number, note: s(r[2]), category: s(r[3]) as Category | '', key: s(r[4]) }))
+      .reverse()
+  }
+
+  /** Rewrites the Notes tab (read fresh, so rows changed in the sheet are kept). */
+  private async writeNotes(change: (rows: unknown[][]) => unknown[][]): Promise<void> {
+    const id = await this.settingsBook()
+    await this.ensureSettingsTab(id, NOTES, NOTES_HEADER)
+    const [now] = await this.g.read(id, [NOTES_RANGE], 'UNFORMATTED_VALUE', true)
+    const rows = change(now.filter((r) => s(r[4]))).map((r) => [sheetDate(r[0]), r[1], s(r[2]), s(r[3]), s(r[4])])
+    if (rows.length) await this.g.write(id, [{ range: `'${NOTES}'!A2:E${rows.length + 1}`, values: rows }], 'RAW')
+    if (now.length > rows.length) await this.g.clear(id, [`'${NOTES}'!A${rows.length + 2}:E${now.length + 1}`])
+  }
+
+  async saveNote(note: Omit<SpendNote, 'key'> & { key?: string }): Promise<void> {
+    const row = [note.date, note.amount, note.note, note.category, note.key ?? `n-${crypto.randomUUID().slice(0, 12)}`]
+    await this.writeNotes((rows) =>
+      note.key && rows.some((r) => s(r[4]) === note.key) ? rows.map((r) => (s(r[4]) === note.key ? row : r)) : [...rows, row])
+  }
+
+  async deleteNote(key: string): Promise<void> {
+    await this.writeNotes((rows) => rows.filter((r) => s(r[4]) !== key))
+  }
+
+  // ---- big purchases (fincomp Settings › Big purchases: Date | Item | Amount (RM) | Key) ---------
+
+  async bigKeys(): Promise<string[]> {
+    const id = await this.settingsBook()
+    if (!(await this.g.tabs(id)).some((t) => t.title === BIG)) return []
+    const [rows] = await this.g.read(id, [BIG_RANGE], 'UNFORMATTED_VALUE')
+    return rows.map((r) => s(r[3])).filter(Boolean)
+  }
+
+  async setBig(row: Pick<Row, 'key' | 'date' | 'item' | 'amount'>, big: boolean): Promise<void> {
+    const id = await this.settingsBook()
+    await this.ensureSettingsTab(id, BIG, BIG_HEADER)
+    const [now] = await this.g.read(id, [BIG_RANGE], 'UNFORMATTED_VALUE', true)
+    const kept = now.filter((r) => s(r[3]) && s(r[3]) !== row.key).map((r) => [sheetDate(r[0]), s(r[1]), r[2], s(r[3])])
+    const rows = big ? [...kept, [row.date, row.item, row.amount, row.key]] : kept
+    if (rows.length) await this.g.write(id, [{ range: `'${BIG}'!A2:D${rows.length + 1}`, values: rows }], 'RAW')
+    if (now.length > rows.length) await this.g.clear(id, [`'${BIG}'!A${rows.length + 2}:D${now.length + 1}`])
   }
 
   // ---- wishlist (fincomp Settings › Wishlist: Item | Price (RM) | Link | Photo | Added | Key) -------

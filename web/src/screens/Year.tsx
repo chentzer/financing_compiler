@@ -1,7 +1,9 @@
-import { useLoad } from '../app/context'
+import { errorText, useData, useLoad } from '../app/context'
+import { saveFile } from '../app/saveFile'
 import { monthName, rm, shortDate } from '../app/format'
 import { href } from '../app/router'
-import { ErrorBox, Loading } from '../components/ui'
+import { useState } from 'react'
+import { ErrorBox, Loading, Sheet } from '../components/ui'
 import { MonthBars, Totals } from './Home'
 import { Bars } from './Month'
 
@@ -16,6 +18,21 @@ export function Year({ year }: { year?: number }) {
     return { summary, trips: trips.filter((t) => t.year === shown) }
   }, [shown])
 
+  const [bigOpen, setBigOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const { backend, toast } = useData()
+  async function download() {
+    setExporting(true)
+    try {
+      const { name, blob } = await backend.exportYear(shown!)
+      await saveFile(name, blob)
+      toast(`${name} ready`)
+    } catch (e) {
+      toast(errorText(e))
+    } finally {
+      setExporting(false)
+    }
+  }
   if (years.error) return <ErrorBox message={years.error} retry={years.reload} />
   if (!years.data) return <Loading />
   if (!years.data.length) {
@@ -49,6 +66,16 @@ export function Year({ year }: { year?: number }) {
               </>
             )}
           </section>
+
+          <div className="btn-row">
+            <button className="btn" onClick={() => setBigOpen(true)} data-tour="big-list">
+              <span aria-hidden>★</span> Big purchases
+            </button>
+            <button className="btn" onClick={download} disabled={exporting} data-tour="export-year">
+              <span aria-hidden>⤓</span> {exporting ? 'Preparing…' : `Download ${shown} (.xlsx)`}
+            </button>
+          </div>
+          {bigOpen && <BigPurchases year={shown!} onClose={() => setBigOpen(false)} />}
 
           <section className="card flush">
             <h3 className="list-title">Months</h3>
@@ -117,3 +144,40 @@ export function Year({ year }: { year?: number }) {
 }
 
 const num = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** The spendings marked as big purchases in `year` (read only when opened: it reads every tab). */
+function BigPurchases({ year, onClose }: { year: number; onClose(): void }) {
+  const load = useLoad(async (b) => {
+    const [keys, rows] = await Promise.all([b.bigKeys(), b.allRows()])
+    const marked = new Set(keys)
+    return rows.filter((r) => marked.has(r.key) && r.date.startsWith(`${year}-`)).sort((a, b) => a.date.localeCompare(b.date))
+  }, [year])
+  const total = load.data?.reduce((a, r) => a + r.amount, 0) ?? 0
+  return (
+    <Sheet title={`Big purchases ${year}`} onClose={onClose}>
+      {load.error && <ErrorBox message={load.error} retry={load.reload} />}
+      {!load.data && !load.error && <Loading />}
+      {load.data && (load.data.length === 0 ? (
+        <p className="muted">None marked in {year}. Tap a spending (Accounts › Month) and choose "Mark as big purchase".</p>
+      ) : (
+        <div className="stack">
+          <ul className="rows">
+            {load.data.map((r) => (
+              <li key={r.key}>
+                <a className="row" href={href(r.trip ? { name: 'trips', trip: r.trip } : { name: 'month', year, month: +r.date.slice(5, 7) })} onClick={onClose}>
+                  <span className="row-date">{shortDate(r.date)}</span>
+                  <span className="row-main">
+                    <span className="row-item">{r.item}</span>
+                    <span className="row-sub">{[r.category, r.trip, r.source].filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}</span>
+                  </span>
+                  <span className="row-amt">{rm(r.amount)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p><strong>{load.data.length} big purchase{load.data.length > 1 ? 's' : ''}: {rm(total)}</strong> <span className="muted small">(already in the year's spending)</span></p>
+        </div>
+      ))}
+    </Sheet>
+  )
+}
