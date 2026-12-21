@@ -25,6 +25,7 @@ import {
   type SheetTableRows,
   investedIn,
   withInvested,
+  withMonthInvested,
   type Category,
   type Importance,
   type Month,
@@ -313,13 +314,12 @@ export class PyodideBackend implements Backend {
         .filter(([k]) => k !== 'Total' && (k === 'Not set' || (allowed as readonly string[]).includes(k)))
         .map(([k, amount]) => ({ name: (k === 'Not set' ? '' : k) as T | '', amount }))
         .filter((c) => c.name !== '' || c.amount > 0)
-    const invested = (await investedIn(this, year)).reduce((a, s) => a + s.byMonth[month], 0)
-    return withInvested({
-      year, month, invested,
+    return withMonthInvested({
+      year, month,
       byCategory: named<Category>(sm.byCategory, await this.listCategories()),
       byImportance: named<Importance>(sm.byImportance, IMPORTANCE),
       earnings: sm.earnings, spendings: sm.spendings, trips, tripsTotal: sm.trips, final: sm.final,
-    }, invested)
+    }, await investedIn(this, year))
   }
 
   private layout?: { trips: string; tripTotal: string }
@@ -504,7 +504,7 @@ export class PyodideBackend implements Backend {
     const formula = put.length && titles.includes('Year End Summary')
       ? String((await this.g.read(b.id, ["'Year End Summary'!B2"], 'FORMULA'))[0]?.[0]?.[0] ?? '') : ''
     const missing = put.filter((s) => !formula.includes(`${quote(s.sheet)}!`) && !formula.includes(`${s.sheet}!`))
-    const months = y.months.map((m) => withInvested(m, put.reduce((a, s) => a + s.byMonth[m.month], 0)))
+    const months = y.months.map((m) => withMonthInvested(m, put))
     return withInvested({ ...y, months, byCategory, invested: sum(put) }, sum(missing))
   }
 

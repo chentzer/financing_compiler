@@ -96,7 +96,7 @@ function MonthBody({ year, month }: { year: number; month: number }) {
         {trip.length > 0 && <RowList title="Trips" rows={trip} onTap={setEditing} />}
       </div>
       {editing && <EditRow row={editing} onClose={() => setEditing(undefined)} />}
-      {adding && <AddRow year={year} month={month} onClose={() => setAdding(false)} />}
+      {adding && <AddRow from={whole.from} to={whole.to} onClose={() => setAdding(false)} />}
       {category !== undefined && (
         <CategorySheet name={category} period={monthName(year, month)} onClose={() => setCategory(undefined)}
           rows={load.data.rows.filter((r) => r.kind === 'spend' && !r.trip && !hidden.includes(r.key) && (r.category || '') === category)}
@@ -427,15 +427,14 @@ function SourceField({ value, onChange }: { value: string; onChange(v: string): 
   )
 }
 
-function AddRow({ year, month, onClose }: { year: number; month: number; onClose(): void }) {
+/** Starts on today if that's between `from` and `to` (the month, or the trip's days), else on `from`. `onTrip`: already picked. */
+export function AddRow({ from, to, onTrip, onClose }: { from: string; to: string; onTrip?: string; onClose(): void }) {
   const { backend, changed, toast } = useData()
   const trips = useLoad((b) => b.getSettings().then((s) => [...s.trips].sort((x, y) => y.start.localeCompare(x.start)))) // newest first
-  const today = new Date()
-  const inMonth = today.getFullYear() === year && today.getMonth() + 1 === month
-  const firstDay = `${year}-${String(month).padStart(2, '0')}-01`
+  const today = todayIso()
   const [f, setF] = useState<NewRow>({
-    kind: 'spend', date: inMonth ? todayIso() : firstDay, item: '', amount: 0,
-    category: '', importance: '', source: '', remarks: '', trip: '',
+    kind: 'spend', date: today >= from && today <= to ? today : from, item: '', amount: 0,
+    category: '', importance: '', source: '', remarks: '', trip: onTrip ?? '',
   })
   const [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false)

@@ -120,7 +120,8 @@ cd web; npm install; npm run dev           # demo data at localhost:5173
   as spending. The user's rule: only the Investments page treats investments
   as assets; every other total (Home, Month, Year, each month's Final) counts
   them as spending, in the month of their date (`Backend.investedIn`,
-  `withInvested`), without listing them as rows. The Investments tab shows
+  `withInvested`), without listing them as rows. A month's Final is a
+  running balance from January, so everything invested so far comes off it. The Investments tab shows
   that Final and Final with investments added back as savings, and a
   one-time button moves rows tagged earlier. Sheet and trip names are unique across years (an
   import from another year adds the year to a clashing name).

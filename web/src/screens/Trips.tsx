@@ -5,6 +5,7 @@ import { go, href } from '../app/router'
 import { CURRENCIES, currencyCode, rateToRm } from '../data/fx'
 import type { Trip as TripData, TripBlock, TripDetail, TripRow } from '../data/Backend'
 import { Chips, ErrorBox, Field, Loading, Sheet } from '../components/ui'
+import { AddRow } from './Month'
 import { EventSheets, SheetForm } from './Sheets'
 
 /** Accounts › Events: trips, then events of other kinds (sheets like Chinese New Year). Every trip with its total; tap one for its tab's blocks. Trips are added and changed here. */
@@ -36,29 +37,34 @@ function TripList() {
           <p className="muted small">A trip's spending moves to its own tab, and its total comes off the month it ends.</p>
         </div>
       )}
-      {[...new Set(trips.map((t) => t.year))].sort((a, b) => b - a).map((year) => (
-        <section key={year} className="card flush" aria-label={`Trips ${year}`}>
-          <h3 className="list-title">{year}</h3>
-          <ul className="rows">
-            {trips.filter((t) => t.year === year).map(({ trip, total }) => (
-              <li key={trip.name}>
-                <a className="row" href={href({ name: 'trips', trip: trip.name })}>
-                  <span className="row-main">
-                    <span className="row-item">{trip.name}</span>
-                    <span className="row-sub">
-                      <span>
-                        {shortDate(trip.start)} – {shortDate(trip.end)}
+      {trips.length > 0 && (
+        <section className="card flush">
+          <h3 className="list-title">Trips</h3>
+          {[...new Set(trips.map((t) => t.year))].sort((a, b) => b - a).map((year) => (
+            <div key={year}>
+              <h4 className="list-year">{year}</h4>
+              <ul className="rows">
+                {trips.filter((t) => t.year === year).map(({ trip, total }) => (
+                  <li key={trip.name}>
+                    <a className="row" href={href({ name: 'trips', trip: trip.name })}>
+                      <span className="row-main">
+                        <span className="row-item">{trip.name}</span>
+                        <span className="row-sub">
+                          <span>
+                            {shortDate(trip.start)} – {shortDate(trip.end)}
+                          </span>
+                          {trip.currencies.length > 0 && <span>{trip.currencies.map((c) => c.code).join(', ')}</span>}
+                        </span>
                       </span>
-                      {trip.currencies.length > 0 && <span>{trip.currencies.map((c) => c.code).join(', ')}</span>}
-                    </span>
-                  </span>
-                  <span className="row-amt">{total === null ? <span className="muted small">No tab yet</span> : rm(total)}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
+                      <span className="row-amt">{total === null ? <span className="muted small">No tab yet</span> : rm(total)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </section>
-      ))}
+      )}
       {sheets.error && <ErrorBox message={sheets.error} retry={sheets.reload} />}
       {sheets.data && <EventSheets sheets={sheets.data} />}
       {addingEvent && sheets.data && <SheetForm existing={sheets.data} section="events" onClose={() => setAddingEvent(false)} />}
@@ -71,14 +77,18 @@ function Trip({ name }: { name: string }) {
   const load = useLoad((b) => b.tripDetail(name), [name])
   const settings = useLoad((b) => b.getSettings())
   const [editing, setEditing] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [sel, setSel] = useState<{ block: TripBlock; row: TripRow; money(n: number): string; bill?: { whole: number; share: number } }>()
   if (load.error) return <ErrorBox message={load.error} retry={load.reload} />
   if (!load.data) return <Loading />
   const t: TripDetail = load.data
   const trip = settings.data?.trips.find((x) => x.name === name)
   return (
-    <div className="stack">
+    <div className="stack fab-room">
       <div className="btn-row">
+        <button type="button" className="btn fab-mobile" onClick={() => setAdding(true)}>
+          + Add transaction
+        </button>
         <button type="button" className="btn small push-right" disabled={!trip} onClick={() => setEditing(true)}>
           Edit trip
         </button>
@@ -129,8 +139,9 @@ function Trip({ name }: { name: string }) {
           money={(n, r) => `${r.currency} ${n.toLocaleString('en-MY')}`}
         />
       )}
-      <p className="muted small">To add or move rows, use + Add transaction or a row's Trip field on the Month screen.</p>
+      <p className="muted small">To move a row here from a month, or back, use its Trip field on the Month screen.</p>
       {sel && <RowSheet trip={name} {...sel} onClose={() => setSel(undefined)} />}
+      {adding && <AddRow from={t.start} to={t.end} onTrip={name} onClose={() => setAdding(false)} />}
       {editing && trip && (
         <TripSheet trip={trip} taken={settings.data!.trips.map((x) => x.name).filter((n) => n !== name)} onClose={() => setEditing(false)} />
       )}

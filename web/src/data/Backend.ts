@@ -128,7 +128,7 @@ export interface MonthSummary extends Month {
   /** Trips ending this month (their totals come off Final). */
   trips: { name: string; total: number }[]
   tripsTotal: number
-  /** earnings - spendings - tripsTotal (T6 in the template). */
+  /** Last month's Final (from January) + earnings - spendings - tripsTotal (X6). */
   final: number
 }
 
@@ -361,9 +361,15 @@ export async function investedIn(b: Pick<Backend, 'listSheets' | 'sheetRows'>, y
     return { sheet: name, total: put?.total ?? 0, byMonth }
   }))
 }
-/** A month's or year's totals with `amount` more spent on investments. */
-export function withInvested<T extends { spendings: number; final: number }>(t: T, amount: number): T {
-  return { ...t, spendings: Math.round((t.spendings + amount) * 100) / 100, final: Math.round((t.final - amount) * 100) / 100 }
+/** A year's totals with `amount` more spent on investments. A month's Final carries on from the month before
+ * (accounts.month_links), so `soFar`, everything put in since January, comes off that. */
+export function withInvested<T extends { spendings: number; final: number }>(t: T, amount: number, soFar = amount): T {
+  return { ...t, spendings: Math.round((t.spendings + amount) * 100) / 100, final: Math.round((t.final - soFar) * 100) / 100 }
+}
+/** `t`, a month's totals, with that month's investments counted. */
+export function withMonthInvested<T extends { month: number; spendings: number; final: number }>(t: T, put: { byMonth: number[] }[]): T & { invested: number } {
+  const upTo = (from: number) => put.reduce((a, s) => a + s.byMonth.slice(from, t.month + 1).reduce((x, y) => x + y, 0), 0)
+  return { ...withInvested(t, upTo(t.month), upTo(1)), invested: upTo(t.month) }
 }
 /** A spending category for money put into investments (e.g. transfers to moomoo). */
 export const isInvestCategory = (c: string) => /invest/i.test(c)

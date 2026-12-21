@@ -51,7 +51,7 @@ const STEPS: Step[] = [
   { route: { name: 'year' }, target: 'big-list', title: 'Big purchases',
     text: 'Spendings you marked as big purchases that year, with their total (your totals stay the same). Download saves the whole year as an Excel file.' },
   { route: { name: 'trips' }, target: 'add-trip', title: 'Events',
-    text: 'Trips, Chinese New Year and other events, each with its own total. Tap a row in a trip to leave it out.' },
+    text: 'Trips, Chinese New Year and other events, each with its own total. Open a trip to add a transaction to it, or tap a row to leave it out.' },
   { route: { name: 'investments' }, target: 'tab-sheets', title: 'Lists',
     text: 'Your investments (a spending you tag Investment moves here by itself, and your Final with them as savings), lists you refer to under My lists, and your wishlist.' },
   { route: { name: 'wishlist' }, target: 'add-wish', title: 'Wishlist',

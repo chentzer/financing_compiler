@@ -969,6 +969,16 @@ a:focus-visible {
 .list-title {
   padding: 14px 16px 6px;
 }
+/* A year inside a list (Events › Trips). */
+.list-year {
+  margin: 0;
+  padding: 8px 16px 4px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+div + div > .list-year {
+  border-top: 1px solid var(--border);
+}
 .rows li + li {
   border-top: 1px solid var(--border);
 }
@@ -1293,6 +1303,7 @@ button.row:hover {
     box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent);
   }
   /* Room under the last row so the floating button never covers it (rem: grows with text size). */
+  .fab-room,
   .month-grid {
     padding-bottom: calc(4.5rem + 16px);
   }

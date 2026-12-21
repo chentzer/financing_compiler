@@ -4,7 +4,7 @@ import {
   IMPORTANCE,
   STATEMENT_SOURCES,
   investedIn,
-  withInvested,
+  withMonthInvested,
   type Backend,
   type Card,
   type CardAnswer,
@@ -96,16 +96,18 @@ export class MockBackend implements Backend {
 
   async yearSummary(year: number): Promise<YearSummary> {
     const months: YearSummary['months'] = []
+    let inMonths = 0 // investments dated in a month that has a tab
     const cats = new Map<string, number>()
     for (let m = 1; m <= 12; m++) {
       if (!this.s.rows.some((r) => r.date.startsWith(`${year}-${String(m).padStart(2, '0')}`))) continue
       const s = await this.monthSummary(year, m)
+      inMonths += s.invested
       months.push({ month: m, earnings: s.earnings, spendings: s.spendings, trips: s.tripsTotal, final: s.final })
       for (const c of s.byCategory) cats.set(c.name, (cats.get(c.name) ?? 0) + c.amount)
     }
     const invested = months.length ? (await investedIn(this, year)).reduce((a, s) => a + s.total, 0) : 0
     const total = (k: 'earnings' | 'spendings' | 'trips') => Math.round(months.reduce((a, m) => a + m[k], 0) * 100) / 100
-    const [earnings, spendings, trips] = [total('earnings'), total('spendings'), total('trips')]
+    const [earnings, spendings, trips] = [total('earnings'), round(total('spendings') - inMonths + invested), total('trips')]
     return {
       year, months, invested, earnings, spendings, trips, final: Math.round((earnings - spendings - trips) * 100) / 100,
       byCategory: [...cats].map(([name, amount]) => ({ name, amount })).filter((c) => c.amount > 0).sort((a, b) => b.amount - a.amount),
@@ -340,19 +342,22 @@ export class MockBackend implements Backend {
       name: name as (typeof IMPORTANCE)[number] | '',
       amount: sum(spend.filter((r) => r.importance === name)),
     }))
-    const invested = (await investedIn(this, year)).reduce((a, s) => a + s.byMonth[month], 0)
-    return withInvested({
+    // As in the sheet: a month's Final carries on from the month before.
+    const soFar = this.s.rows.filter((r) => !r.trip && r.date.startsWith(`${year}-`) && r.date.slice(0, 7) <= ym)
+    const tripsSoFar = this.s.settings.trips.filter((t) => t.end.startsWith(`${year}-`) && t.end.slice(0, 7) <= ym).map((t) => t.name)
+    const final = sum(soFar.filter((r) => r.kind === 'earn')) - sum(soFar.filter((r) => r.kind === 'spend'))
+      - sum(this.s.rows.filter((r) => r.trip && tripsSoFar.includes(r.trip)))
+    return withMonthInvested({
       year,
       month,
-      invested,
       byCategory: byCategory.filter((c) => c.name !== '' || c.amount > 0),
       byImportance: byImportance.filter((c) => c.name !== '' || c.amount > 0),
       earnings,
       spendings,
       trips,
       tripsTotal,
-      final: round(earnings - spendings - tripsTotal),
-    }, invested)
+      final: round(final),
+    }, await investedIn(this, year))
   }
 
   async monthRows(year: number, month: number): Promise<Row[]> {
@@ -388,6 +393,10 @@ export class MockBackend implements Backend {
 
   async addRow(row: NewRow): Promise<void> {
     await wait()
+    if (row.trip && row.kind === 'earn') {
+      ;(this.paid[row.trip] ??= []).push({ date: row.date, item: row.item.trim(), amount: row.amount, remarks: row.remarks ?? '', key: `m-${Date.now()}` })
+      return
+    }
     this.s.rows.push({
       key: `m-${Date.now()}`, kind: row.kind, date: row.date, item: row.item.trim(), amount: row.amount,
       category: row.kind === 'spend' ? (row.category ?? '') : '', importance: row.kind === 'spend' ? (row.importance ?? '') : '',
