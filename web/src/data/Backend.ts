@@ -366,6 +366,8 @@ export async function investedIn(b: Pick<Backend, 'listSheets' | 'sheetRows'>, y
 export function withInvested<T extends { spendings: number; final: number }>(t: T, amount: number, soFar = amount): T {
   return { ...t, spendings: Math.round((t.spendings + amount) * 100) / 100, final: Math.round((t.final - soFar) * 100) / 100 }
 }
+/** What one month alone added (minus: overspent); its `final` is the balance since January. */
+export const savedIn = (m: { earnings: number; spendings: number; trips: number }) => Math.round((m.earnings - m.spendings - m.trips) * 100) / 100
 /** `t`, a month's totals, with that month's investments counted. */
 export function withMonthInvested<T extends { month: number; spendings: number; final: number }>(t: T, put: { byMonth: number[] }[]): T & { invested: number } {
   const upTo = (from: number) => put.reduce((a, s) => a + s.byMonth.slice(from, t.month + 1).reduce((x, y) => x + y, 0), 0)

@@ -234,7 +234,7 @@ function SheetView({ name, section }: { name: string; section: Section }) {
         ))}
       </div>
       {editing && <SheetForm sheet={sheet} existing={sheets.data} section={section} onClose={() => setEditing(false)} />}
-      {row && <RowForm sheet={sheet.name} table={row.table} row={row.row} onClose={() => setRow(undefined)} />}
+      {row && <RowForm sheet={sheet} table={row.table} row={row.row} onClose={() => setRow(undefined)} />}
     </div>
   )
 }
@@ -382,13 +382,19 @@ export function SheetForm({ sheet, existing, section, onClose }: { sheet?: Custo
   )
 }
 
-function RowForm({ sheet, table, row, onClose }: { sheet: string; table: SheetTableRows; row?: SheetRow; onClose(): void }) {
+function RowForm({ sheet: { name: sheet, ...of }, table, row, onClose }: { sheet: CustomSheet; table: SheetTableRows; row?: SheetRow; onClose(): void }) {
   const { backend, changed, toast } = useData()
-  const [f, setF] = useState({ date: row?.date ?? todayIso(), item: row?.item ?? '', remarks: row?.remarks ?? '' })
+  const today = todayIso()
+  // Today only fits this year's sheet (or a list, which has no year); any other starts blank.
+  const isList = sheetKind({ name: sheet, ...of }) === 'lists'
+  const [f, setF] = useState({ date: row?.date ?? (isList || today.startsWith(`${of.year}-`) ? today : ''), item: row?.item ?? '', remarks: row?.remarks ?? '' })
   const [amount, setAmount] = useState(row ? String(row.amount) : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const valid = Number(amount) > 0 && (f.item.trim() !== '' || f.date !== '')
+  // Investments count in the month of their date, on their own year's sheet (investedIn).
+  const invest = isInvestment({ name: sheet, ...of })
+  const wrongYear = invest && f.date !== '' && !f.date.startsWith(`${of.year}-`)
+  const valid = Number(amount) > 0 && (f.item.trim() !== '' || f.date !== '') && !wrongYear && !(invest && !row && !f.date)
 
   async function act(what: 'save' | 'delete') {
     setBusy(true)
@@ -411,8 +417,9 @@ function RowForm({ sheet, table, row, onClose }: { sheet: string; table: SheetTa
     <Sheet title={row ? `Edit ${table.name}` : `Add to ${table.name}`} onClose={onClose}>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); if (valid) act('save') }}>
         <div className="two">
-          <Field label="Date">
-            <input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+          <Field label="Date" hint={wrongYear ? `This sheet is for ${of.year}. Pick a ${of.year} date.` : undefined}>
+            <input type="date" value={f.date} min={invest ? `${of.year}-01-01` : undefined} max={invest ? `${of.year}-12-31` : undefined}
+              onChange={(e) => setF({ ...f, date: e.target.value })} />
           </Field>
           <Field label={`Amount (${table.currency})`}>
             <input type="number" inputMode="decimal" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
@@ -449,11 +456,9 @@ function InvestSavings() {
   })
   if (load.error) return <ErrorBox message={load.error} retry={load.reload} />
   if (!load.data) return <Loading />
-  const now = new Date().getFullYear()
   // On the investment sheets, plus rows still tagged in a month.
   const invested = (s: YearSummary) =>
     s.byCategory.filter((c) => isInvestCategory(c.name)).reduce((a, c) => a + c.amount, s.invested)
-  const thisYear = load.data.years.find((s) => s.year === now)
 
   async function moveOld() {
     setBusy(true)
@@ -467,29 +472,28 @@ function InvestSavings() {
       setBusy(false)
     }
   }
-  const sets = [
-    ...(thisYear ? [{ label: `${now} so far`, final: thisYear.final, put: invested(thisYear) }] : []),
-    { label: 'To date', final: load.data.years.reduce((a, s) => a + s.final, 0), put: load.data.years.reduce((a, s) => a + invested(s), 0) },
-  ]
+  const final = load.data.years.reduce((a, s) => a + s.final, 0)
+  const put = load.data.years.reduce((a, s) => a + invested(s), 0)
   return (
-    <section className="card stack tight" data-tour="invest-savings">
+    <section className="card invest-card" data-tour="invest-savings">
       <h3>Investments as savings</h3>
-      {sets.map(({ label, final, put }) => (
-        <div key={label} className="invest-set">
-          <div className="eyebrow">{label}</div>
-          <dl className="invest-nums">
-            <dt>Final (as on Home: investments as spending)</dt>
+      <div>
+        <div className="label">Cash + investments, to date</div>
+        <div className={final + put < 0 ? 'invest-total neg' : 'invest-total pos'}>{rm(final + put)}</div>
+        <dl className="invest-nums">
+          <div>
+            <dt>Cash left (Final)</dt>
             <dd className={final < 0 ? 'neg' : ''}>{rm(final)}</dd>
+          </div>
+          <div>
             <dt>Put into investments</dt>
             <dd>{rm(put)}</dd>
-            <dt><strong>Final with investments as savings</strong></dt>
-            <dd className={final + put < 0 ? 'neg' : 'pos'}><strong>{rm(final + put)}</strong></dd>
-          </dl>
-        </div>
-      ))}
+          </div>
+        </dl>
+      </div>
       <p className="muted small">
-        A spending you give an investment category (e.g. a transfer to moomoo) leaves its month and goes on this year's
-        investment sheet. It still counts as spending everywhere else, so Final is the cash you have left.
+        Give a spending an investment category (e.g. a transfer to moomoo) and it moves from its month to that year's
+        investment sheet. Everywhere else it counts as spending.
       </p>
       <button type="button" className="btn" disabled={busy} onClick={moveOld}>
         {busy ? 'Moving…' : 'Move earlier investment rows here'}

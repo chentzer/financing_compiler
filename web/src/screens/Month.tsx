@@ -6,8 +6,8 @@ import { dayMonth, monthName, newestFirst, rm, shortDate, signedRm, todayIso } f
 import { go, href } from '../app/router'
 import { CategoryPicker } from '../components/CategoryPicker'
 import { Chips, Empty, ErrorBox, Field, Loading, Sheet } from '../components/ui'
-import { IMPORTANCE, STATEMENT_SOURCES, type Kind, type Month as MonthT, type MonthSummary, type NewRow, type Row, type Trip } from '../data/Backend'
-import { InvestedNote, NegativeTrips } from './Home'
+import { IMPORTANCE, STATEMENT_SOURCES, savedIn, type Kind, type Month as MonthT, type MonthSummary, type NewRow, type Row, type Trip } from '../data/Backend'
+import { NegativeTrips, WithoutInvested } from './Home'
 
 export function Month({ year, month }: { year?: number; month?: number }) {
   const months = useLoad((b) => b.listMonths())
@@ -153,6 +153,7 @@ function DateFilter({ year, month, range, onChange, shown, total }: {
 }
 
 function Summary({ s, onCategory }: { s: MonthSummary; onCategory(name: string): void }) {
+  const saved = savedIn({ ...s, trips: s.tripsTotal })
   const maxCat = Math.max(1, ...s.byCategory.map((c) => c.amount))
   const maxImp = Math.max(1, ...s.byImportance.map((c) => c.amount))
   return (
@@ -165,6 +166,7 @@ function Summary({ s, onCategory }: { s: MonthSummary; onCategory(name: string):
         <div>
           <span className="label">Spendings</span>
           <span className="amount">{rm(s.spendings)}</span>
+          <WithoutInvested s={s} />
         </div>
         {s.trips.map((t) => (
           <div key={t.name}>
@@ -173,11 +175,11 @@ function Summary({ s, onCategory }: { s: MonthSummary; onCategory(name: string):
           </div>
         ))}
         <div className="final-row">
-          <span className="label">Final</span>
-          <span className={s.final < 0 ? 'amount neg' : 'amount pos'}>{rm(s.final)}</span>
+          <span className="label">Saved in {monthName(s.year, s.month).split(' ')[0]}</span>
+          <span className={saved < 0 ? 'amount neg' : 'amount pos'}>{rm(saved)}</span>
         </div>
       </div>
-      <InvestedNote amount={s.invested} />
+      <p className="muted small">Balance since January: {rm(s.final)}</p>
       <NegativeTrips trips={s.trips} />
       <h3>By Category</h3>
       <Bars items={s.byCategory} max={maxCat} onTap={onCategory} />

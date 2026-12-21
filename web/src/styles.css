@@ -969,6 +969,13 @@ a:focus-visible {
 .list-title {
   padding: 14px 16px 6px;
 }
+/* What a foreign amount is in RM, under it. */
+.row-rm {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
 /* A year inside a list (Events › Trips). */
 .list-year {
   margin: 0;
@@ -1601,9 +1608,14 @@ span.wish-preview {
 /* Big purchase: a toggle button on a spending; on = highlighted like a note. */
 .big-btn { align-self: flex-start; }
 .big-btn.on { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-ink); }
-.invest-nums { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; margin: 0.25rem 0 0; }
-.invest-nums dt { min-width: 0; }
-.invest-nums dd { margin: 0; text-align: right; white-space: nowrap; }
+/* Investments as savings: what you have to date, cash and investments. */
+.invest-card { display: grid; gap: 16px; }
+.invest-card > .btn { justify-self: start; }
+.invest-total { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.invest-nums { display: grid; gap: 8px; max-width: 26rem; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.invest-nums > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
+.invest-nums dt { color: var(--muted); }
+.invest-nums dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Tappable bars (By Category): the button holds the bar's grid and is a full 48px target. */
 .bars.tappable li:has(> .bar-btn) {

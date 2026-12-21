@@ -121,7 +121,10 @@ cd web; npm install; npm run dev           # demo data at localhost:5173
   as assets; every other total (Home, Month, Year, each month's Final) counts
   them as spending, in the month of their date (`Backend.investedIn`,
   `withInvested`), without listing them as rows. A month's Final is a
-  running balance from January, so everything invested so far comes off it. The Investments tab shows
+  running balance from January, so everything invested so far comes off it.
+  The app's month figures (Home's month card, Month, the by-month bars and
+  table) show what that month alone saved (`Backend.savedIn`); Month gives
+  the balance below it. The Investments tab shows
   that Final and Final with investments added back as savings, and a
   one-time button moves rows tagged earlier. Sheet and trip names are unique across years (an
   import from another year adds the year to a clashing name).

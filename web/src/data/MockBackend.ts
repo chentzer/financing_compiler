@@ -140,12 +140,17 @@ export class MockBackend implements Backend {
     const spent = sum(rows.filter((r) => !r.remarks.startsWith('Not counted')))
     const paid = this.paid[name] ?? []
     const paidBack = paid.filter((p) => !p.remarks.startsWith('Not counted')).reduce((a, p) => a + p.amount, 0)
-    const total = spent - paidBack
+    const currencies = trip.currencies.map((c) => {
+      const mine = (this.cash[name] ?? []).filter((r) => r.currency === c.code)
+      const amount = mine.reduce((a, r) => a + r.amount, 0)
+      return { code: c.code, rate: c.rate, spent: amount, rm: round(amount * (c.rate ?? 0)), rows: clone(mine) }
+    })
+    const total = round(spent + currencies.reduce((a, c) => a + c.rm, 0) - paidBack)
     return {
       name, start: trip.start, end: trip.end, total, spentRm: spent, paidBack,
       rm: rows.map((r) => ({ date: r.date, item: r.item, amount: r.amount, category: r.category, importance: r.importance, source: r.source, remarks: r.remarks, key: r.key })),
       paid: clone(paid),
-      currencies: trip.currencies.map((c) => ({ code: c.code, rate: c.rate, spent: 0, rm: 0, rows: [] })),
+      currencies,
       received: [],
     }
   }
@@ -393,6 +398,10 @@ export class MockBackend implements Backend {
 
   async addRow(row: NewRow): Promise<void> {
     await wait()
+    if (row.trip && row.kind === 'spend' && row.currency) {
+      ;(this.cash[row.trip] ??= []).push({ ...row, item: row.item.trim(), remarks: row.remarks ?? '', key: `m-${Date.now()}` })
+      return
+    }
     if (row.trip && row.kind === 'earn') {
       ;(this.paid[row.trip] ??= []).push({ date: row.date, item: row.item.trim(), amount: row.amount, remarks: row.remarks ?? '', key: `m-${Date.now()}` })
       return
@@ -457,6 +466,8 @@ export class MockBackend implements Backend {
   }
 
   /** "Paid back to you" rows per trip (demo: a friend's part of the seafood dinner). */
+  /** Spending in a trip's own currencies. */
+  private cash: Record<string, TripRow[]> = {}
   private paid: Record<string, TripRow[]> = {
     'Penang Trip': [{ date: '2026-09-16', item: 'Bob Lim', amount: 180, remarks: 'Seafood dinner', key: '' }],
   }

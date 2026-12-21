@@ -129,7 +129,7 @@ function Trip({ name }: { name: string }) {
           note="Only count repayments for bills set to Whole bill: a bill that counts your share already leaves out what friends owe you. Tap a row to count it or not." />
       </div>
       {t.currencies.map((c, i) => (
-        <TripRows key={c.code} title={`Spending in ${c.code}`} rows={c.rows} money={(n) => `${c.code} ${n.toLocaleString('en-MY')}`} bills
+        <TripRows key={c.code} title={`Spending in ${c.code}`} rows={c.rows} money={(n) => `${c.code} ${n.toLocaleString('en-MY')}`} bills rate={c.rate} total={c.rate ? rm(c.rm) : undefined}
           onRow={(row, bill) => setSel({ block: `cash${i}`, row, bill, money: (n) => `${c.code} ${n.toLocaleString('en-MY')}` })} />
       ))}
       {t.received.length > 0 && (
@@ -365,17 +365,21 @@ function RowSheet({ trip, block, row, money, bill, onClose }: {
   )
 }
 
-function TripRows({ title, rows, money, onRow, bills, note }: {
+function TripRows({ title, rows, money, onRow, bills, note, rate, total }: {
   title: string; rows: TripRow[]; money(n: number, r: TripRow): string
   note?: string
   /** Tapping a row; for a Splitwise bill you paid (when `bills`), its whole bill and your share. */
   onRow?(row: TripRow, bill?: { whole: number; share: number }): void
   bills?: boolean
+  /** RM per 1 of the rows' currency: each amount is also shown in RM. */
+  rate?: number | null
+  total?: string
 }) {
   return (
     <section className="card flush">
       <h3 className="list-title">
         {title} <span className="muted small">{rows.length}</span>
+        {total && <span className="push-right">{total}</span>}
       </h3>
       {note && <p className="muted small pad">{note}</p>}
       {rows.length === 0 ? (
@@ -400,6 +404,7 @@ function TripRows({ title, rows, money, onRow, bills, note }: {
                   {r.remarks.startsWith(NOT_COUNTED) && (
                     <span className="muted" role="img" aria-label="not counted in the trip total" title="Not counted"> ⊘</span>
                   )}
+                  {!!rate && <span className="row-rm">{rm(r.amount * rate)}</span>}
                 </span>
               </>
             )

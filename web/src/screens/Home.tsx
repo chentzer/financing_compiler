@@ -1,7 +1,7 @@
 import { useLoad } from '../app/context'
 import { monthName, rm } from '../app/format'
 import { href } from '../app/router'
-import type { YearSummary } from '../data/Backend'
+import { savedIn, type YearSummary } from '../data/Backend'
 import { ErrorBox, Loading } from '../components/ui'
 import { Bars, YearCategorySheet } from './Month'
 import { NotesCard } from '../components/Notes'
@@ -30,6 +30,7 @@ export function Home() {
   if (load.error) return <ErrorBox message={load.error} retry={load.reload} />
   if (!load.data) return <Loading />
   const { summary, cards } = load.data
+  const saved = summary ? savedIn({ ...summary, trips: summary.tripsTotal }) : 0
 
   return (
     <div className="stack">
@@ -37,8 +38,8 @@ export function Home() {
         <a className="card summary-card" href={href({ name: 'month', year: summary.year, month: summary.month })}>
           <div className="eyebrow">{monthName(summary.year, summary.month)}</div>
           <div className="final">
-            <span className="label">Final</span>
-            <span className={summary.final < 0 ? 'amount neg' : 'amount pos'}>{rm(summary.final)}</span>
+            <span className="label">Saved in {monthName(summary.year, summary.month).split(' ')[0]}</span>
+            <span className={saved < 0 ? 'amount neg' : 'amount pos'}>{rm(saved)}</span>
           </div>
           <div className="pair three">
             <div>
@@ -48,13 +49,13 @@ export function Home() {
             <div>
               <span className="label">Spending</span>
               <span className="amount">{rm(summary.spendings)}</span>
+              <WithoutInvested s={summary} />
             </div>
             <div>
               <span className="label">Trips ending</span>
               <span className={summary.tripsTotal < 0 ? 'amount neg' : 'amount'}>{rm(summary.tripsTotal)}</span>
             </div>
           </div>
-          <InvestedNote amount={summary.invested} />
           <NegativeTrips trips={summary.trips} />
           <span className="link-hint">See month →</span>
         </a>
@@ -119,7 +120,7 @@ function YearCards({ years }: { years: YearSummary[] }) {
         <Totals earnings={year.earnings} spendings={year.spendings} invested={year.invested} trips={year.trips} final={year.final} />
         {year.months.length > 0 && (
           <>
-            <h3>Final by month</h3>
+            <h3>Saved by month</h3>
             <MonthBars months={year.months} />
           </>
         )}
@@ -174,14 +175,14 @@ export function NegativeTrips({ trips }: { trips: { name: string; total: number 
   return (
     <p className="warn small">
       {neg.map((t) => `${t.name} (${rm(t.total)})`).join(', ')}: more was paid back to you than its spending counts, so it
-      adds to Final. A currency without a rate counts as RM 0: set it on the trip in Accounts › Events.
+      adds to what you saved. A currency without a rate counts as RM 0: set it on the trip in Accounts › Events.
     </p>
   )
 }
 
-/** Why Spending is more than the rows listed: investments are on their own sheet. */
-export function InvestedNote({ amount }: { amount: number }) {
-  return amount ? <p className="muted small">Spending includes {rm(amount)} put into investments.</p> : null
+/** Under Spending, which counts investments: the same without them. Nothing when none were made. */
+export function WithoutInvested({ s }: { s: { spendings: number; invested: number } }) {
+  return s.invested ? <span className="muted small">Without investments: {rm(s.spendings - s.invested)}</span> : null
 }
 
 export function Totals({ earnings, spendings, invested, trips, final }: { earnings: number; spendings: number; invested: number; trips: number; final: number }) {
@@ -199,13 +200,13 @@ export function Totals({ earnings, spendings, invested, trips, final }: { earnin
         <div>
           <span className="label">Spending</span>
           <span className="amount">{rm(spendings)}</span>
+          <WithoutInvested s={{ spendings, invested }} />
         </div>
         <div>
           <span className="label">Trips</span>
           <span className="amount">{rm(trips)}</span>
         </div>
       </div>
-      <InvestedNote amount={invested} />
     </>
   )
 }
@@ -214,18 +215,19 @@ const num = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 2,
 
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** Each month's Final as a bar: up for saved, down for overspent. */
-export function MonthBars({ months }: { months: YearSummary['months'] }) {
-  const max = Math.max(1, ...months.map((m) => Math.abs(m.final)))
+/** What each month alone saved, as a bar; red for overspent. */
+export function MonthBars({ months: all }: { months: YearSummary['months'] }) {
+  const months = all.map((m) => ({ month: m.month, saved: savedIn(m) }))
+  const max = Math.max(1, ...months.map((m) => Math.abs(m.saved)))
   return (
     <ul className="bars">
       {[...months].reverse().map((m) => (
-        <li key={m.month} className={m.final === 0 ? 'zero' : ''}>
+        <li key={m.month} className={m.saved === 0 ? 'zero' : ''}>
           <span className="bar-name">{SHORT[m.month - 1]}</span>
           <span className="bar-track">
-            <span className={m.final < 0 ? 'bar-fill neg' : 'bar-fill'} style={{ width: `${(Math.abs(m.final) / max) * 100}%` }} />
+            <span className={m.saved < 0 ? 'bar-fill neg' : 'bar-fill'} style={{ width: `${(Math.abs(m.saved) / max) * 100}%` }} />
           </span>
-          <span className={m.final < 0 ? 'bar-amt neg' : 'bar-amt'}>{rm(m.final)}</span>
+          <span className={m.saved < 0 ? 'bar-amt neg' : 'bar-amt'}>{rm(m.saved)}</span>
         </li>
       ))}
     </ul>

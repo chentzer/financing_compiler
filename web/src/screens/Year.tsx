@@ -3,6 +3,7 @@ import { saveFile } from '../app/saveFile'
 import { monthName, rm, shortDate } from '../app/format'
 import { href } from '../app/router'
 import { useState } from 'react'
+import { savedIn } from '../data/Backend'
 import { ErrorBox, Loading, Sheet } from '../components/ui'
 import { MonthBars, Totals } from './Home'
 import { Bars, YearCategorySheet } from './Month'
@@ -62,7 +63,7 @@ export function Year({ year }: { year?: number }) {
             <Totals earnings={load.data.summary.earnings} spendings={load.data.summary.spendings} invested={load.data.summary.invested} trips={load.data.summary.trips} final={load.data.summary.final} />
             {load.data.summary.months.length > 0 && (
               <>
-                <h3>Final by month</h3>
+                <h3>Saved by month</h3>
                 <MonthBars months={load.data.summary.months} />
               </>
             )}
@@ -89,7 +90,7 @@ export function Year({ year }: { year?: number }) {
                   <th>Earnings</th>
                   <th>Spending</th>
                   <th>Trips</th>
-                  <th>Final</th>
+                  <th>Saved</th>
                 </tr>
               </thead>
               <tbody>
@@ -101,7 +102,7 @@ export function Year({ year }: { year?: number }) {
                     <td>{num(m.earnings)}</td>
                     <td>{num(m.spendings)}</td>
                     <td className={m.trips < 0 ? 'neg' : ''}>{num(m.trips)}</td>
-                    <td className={m.final < 0 ? 'neg' : 'pos'}>{num(m.final)}</td>
+                    <td className={savedIn(m) < 0 ? 'neg' : 'pos'}>{num(savedIn(m))}</td>
                   </tr>
                 ))}
               </tbody>
