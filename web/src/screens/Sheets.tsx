@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { errorText, useData, useLoad } from '../app/context'
 import { newestFirst, rm, shortDate, todayIso } from '../app/format'
 import { go, href } from '../app/router'
+import { moveTagged } from '../app/investments'
 import { Chips, Empty, ErrorBox, Field, Loading, Sheet } from '../components/ui'
-import { INVESTMENTS, countsAs, isInvestCategory, isInvestment, sheetCategory, type CustomSheet, type SheetRow, type SheetTable, type SheetTableRows } from '../data/Backend'
+import { INVESTMENTS, countsAs, isInvestCategory, isInvestment, sheetCategory, type CustomSheet, type SheetRow, type SheetTable, type SheetTableRows, type YearSummary } from '../data/Backend'
 
 const COUNTS: Record<ReturnType<typeof countsAs>, string> = {
   earnings: 'Counts as earnings',
@@ -399,15 +400,42 @@ function RowForm({ sheet, table, row, onClose }: { sheet: string; table: SheetTa
 /** Final as Home shows it (money into investments counted as spending) and with that money counted as
  * savings instead: spending rows whose category is an investment one (e.g. transfers to moomoo). */
 function InvestSavings() {
-  const load = useLoad(async (b) => Promise.all((await b.listYears()).map((y) => b.yearSummary(y))))
+  const { backend, changed, toast } = useData()
+  const [busy, setBusy] = useState(false)
+  const load = useLoad(async (b) => {
+    const [years, sheets] = await Promise.all([b.listYears().then((ys) => Promise.all(ys.map((y) => b.yearSummary(y)))), b.listSheets()])
+    // Money put in on each year's investment sheets: the first RM table (it counts as spending, like rows still
+    // tagged in a month; a later table may be dividends).
+    const onSheets = new Map<number, number>()
+    for (const s of sheets.filter(isInvestment)) {
+      const put = (await b.sheetRows(s.name)).find((t) => !t.currency || /^(rm|myr)$/i.test(t.currency))?.total ?? 0
+      onSheets.set(s.year, (onSheets.get(s.year) ?? 0) + put)
+    }
+    return { years, onSheets }
+  })
   if (load.error) return <ErrorBox message={load.error} retry={load.reload} />
   if (!load.data) return <Loading />
   const now = new Date().getFullYear()
-  const invested = (s: (typeof load.data)[number]) => s.byCategory.filter((c) => isInvestCategory(c.name)).reduce((a, c) => a + c.amount, 0)
-  const thisYear = load.data.find((s) => s.year === now)
+  const { onSheets } = load.data
+  const invested = (s: YearSummary) =>
+    s.byCategory.filter((c) => isInvestCategory(c.name)).reduce((a, c) => a + c.amount, onSheets.get(s.year) ?? 0)
+  const thisYear = load.data.years.find((s) => s.year === now)
+
+  async function moveOld() {
+    setBusy(true)
+    try {
+      const { moved, byHand } = await moveTagged(backend, true)
+      toast(`${moved ? `${moved} moved to investments` : 'Nothing left to move'}; totals counted again${byHand ? ` · ${byHand} typed in by hand: move those in Google Sheets` : ''}`)
+      changed()
+    } catch (e) {
+      toast(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   const sets = [
     ...(thisYear ? [{ label: `${now} so far`, final: thisYear.final, put: invested(thisYear) }] : []),
-    { label: 'To date', final: load.data.reduce((a, s) => a + s.final, 0), put: load.data.reduce((a, s) => a + invested(s), 0) },
+    { label: 'To date', final: load.data.years.reduce((a, s) => a + s.final, 0), put: load.data.years.reduce((a, s) => a + invested(s), 0) },
   ]
   return (
     <section className="card stack tight" data-tour="invest-savings">
@@ -416,7 +444,7 @@ function InvestSavings() {
         <div key={label} className="invest-set">
           <div className="eyebrow">{label}</div>
           <dl className="invest-nums">
-            <dt>Final (investments as spending, as on Home)</dt>
+            <dt>Final (as on Home: investments as spending)</dt>
             <dd className={final < 0 ? 'neg' : ''}>{rm(final)}</dd>
             <dt>Put into investments</dt>
             <dd>{rm(put)}</dd>
@@ -425,12 +453,13 @@ function InvestSavings() {
           </dl>
         </div>
       ))}
-      {sets.every((x) => x.put === 0) && (
-        <p className="muted small">
-          No spending has an investment category yet. Add a category called "Investments" (Settings › Lists) and give your
-          transfers to moomoo that category: tick "Same for every payment" on one card and later ones get it by themselves.
-        </p>
-      )}
+      <p className="muted small">
+        A spending you give an investment category (e.g. a transfer to moomoo) leaves its month and goes on this year's
+        investment sheet. It still counts as spending on Home, so Final is the cash you have left.
+      </p>
+      <button type="button" className="btn" disabled={busy} onClick={moveOld}>
+        {busy ? 'Moving…' : 'Move earlier investment rows here'}
+      </button>
     </section>
   )
 }

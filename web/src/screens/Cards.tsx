@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { errorText, useData, useLoad } from '../app/context'
 import { matchNotes } from '../app/notes'
+import { moveTagged, toInvestments } from '../app/investments'
 import { useStored } from '../app/store'
 import { rm, shortDate, signedRm } from '../app/format'
 import { href } from '../app/router'
 import { CategoryPicker } from '../components/CategoryPicker'
 import { Chips, Empty, ErrorBox, Field, Loading } from '../components/ui'
-import { IMPORTANCE, STATEMENT_SOURCES, type Card, type Category, type Importance, type SpendNote } from '../data/Backend'
+import { IMPORTANCE, STATEMENT_SOURCES, isInvestCategory, type Card, type Category, type Importance, type SpendNote } from '../data/Backend'
 import { BigButton } from './Month'
 
 export function Cards() {
@@ -192,12 +193,17 @@ function CardForm({ card, note, onLater, onDone }: {
         importance: isSpend ? importance : undefined,
         sameForEvery: same,
       }
-      onDone(same ? `Saved, and added a rule for ${who}` : 'Saved', async () => {
+      const invest = isSpend && isInvestCategory(category) // off the month, onto the year's investment sheet
+      onDone(`${same ? `Saved, and added a rule for ${who}` : 'Saved'}${invest ? ' · moved to investments' : ''}`, async () => {
         await keepTwin()
         await backend.saveCard(card.key, answer)
         await markBig()
         await dropNote()
-        if (same) changed() // the new rule closed other cards too
+        if (invest) {
+          await toInvestments(backend, { key: card.key, date: card.date, item: answer.item || card.item, amount: card.amount, remarks: card.remarks })
+          if (same) await moveTagged(backend) // the rule tagged other open cards' rows too
+          changed()
+        } else if (same) changed() // the new rule closed other cards too
       })
     } else if (what === 'skip') {
       onDone('Skipped: kept as recorded', async () => {

@@ -176,9 +176,11 @@ def test_sheet_category_from_old_tab_names():
     assert S.config_from_tabs(S.tabs_from_config(cfg)).sheets[0].category == "Investments"
 
 
-def test_investment_sheets_never_feed_the_year_end_summary():
-    # The money put in is already spending in the month tabs (the transfer out), so counting the sheet too
-    # would take it off twice, whatever an older "Counts as" says.
-    stocks = CustomSheet("Unit Trusts", 2026, "spending", [CustomTable("Unit Trusts", "RM", "Fund")])
-    tagged = CustomSheet("Bob's fund", 2026, "spending", [CustomTable("Fund", "RM", "Fund")], "Investments")
-    assert custom.summary_refs([stocks, tagged], {"Unit Trusts", "Bob's fund"}, 2026) == ([], [])
+def test_investment_sheets_count_as_spending_in_the_year_end_summary():
+    # Money put into investments is moved off the month tabs onto the sheet, so the sheet is what counts,
+    # as spending, whatever an older "Counts as" says. Only the first RM table: money put in, not dividends.
+    stocks = CustomSheet("Unit Trusts", 2026, "", [CustomTable("US", "USD", "Fund"), CustomTable("Unit Trusts", "RM", "Fund"),
+                                                    CustomTable("Dividends", "RM", "Fund")])
+    tagged = CustomSheet("Bob's fund", 2026, "earnings", [CustomTable("Fund", "RM", "Fund")], "Investments")
+    earn, spend = custom.summary_refs([stocks, tagged], {"Unit Trusts", "Bob's fund"}, 2026)
+    assert earn == [] and spend == ["'Unit Trusts'!" + custom.total_cell(1), "'Bob''s fund'!" + custom.total_cell(0)]

@@ -5,7 +5,7 @@ import { href } from '../app/router'
 import { useState } from 'react'
 import { ErrorBox, Loading, Sheet } from '../components/ui'
 import { MonthBars, Totals } from './Home'
-import { Bars } from './Month'
+import { Bars, YearCategorySheet } from './Month'
 
 /** One year: its totals (as the Year End Summary), each month, by category, and its trips. */
 export function Year({ year }: { year?: number }) {
@@ -20,6 +20,7 @@ export function Year({ year }: { year?: number }) {
 
   const [bigOpen, setBigOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [category, setCategory] = useState<string>()
   const { backend, toast } = useData()
   async function download() {
     setExporting(true)
@@ -76,6 +77,7 @@ export function Year({ year }: { year?: number }) {
             </button>
           </div>
           {bigOpen && <BigPurchases year={shown!} onClose={() => setBigOpen(false)} />}
+          {category !== undefined && <YearCategorySheet year={shown!} name={category} onClose={() => setCategory(undefined)} />}
 
           <section className="card flush">
             <h3 className="list-title">Months</h3>
@@ -110,7 +112,7 @@ export function Year({ year }: { year?: number }) {
           {load.data.summary.byCategory.length > 0 && (
             <section className="card summary-card">
               <h3>By Category</h3>
-              <Bars items={load.data.summary.byCategory} max={Math.max(1, ...load.data.summary.byCategory.map((c) => c.amount))} />
+              <Bars items={load.data.summary.byCategory} max={Math.max(1, ...load.data.summary.byCategory.map((c) => c.amount))} onTap={setCategory} />
             </section>
           )}
 

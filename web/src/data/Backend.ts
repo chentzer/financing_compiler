@@ -306,8 +306,8 @@ export interface SheetTable {
 export interface CustomSheet {
   name: string
   year: number
-  /** RM tables count towards the Year End Summary as this; "" = not counted. */
-  /** '' = not counted. Investment sheets never count (their money is already spending in the month tabs). */
+  /** RM tables count towards the Year End Summary as this; '' = not counted. Investment sheets always count
+   * as spending: money put in is moved there from the month tabs (app/investments.ts). */
   counts: '' | 'earnings' | 'spending'
   tables: SheetTable[]
   /** Groups sheets in the app; "Investments" ones are on their own tab. */
@@ -330,8 +330,8 @@ export function sheetCategory(s: Pick<CustomSheet, 'name' | 'category'>): string
   return text.replace(/\s*\(?\b(19|20)\d{2}\)?\s*$/, '').trim() || text
 }
 export const isInvestment = (s: Pick<CustomSheet, 'name' | 'category'>) => sheetCategory(s).toLowerCase() === INVESTMENTS.toLowerCase()
-/** What a sheet really counts as: investment sheets never count (fincomp's custom.summary_refs skips them too). */
-export const countsAs = (s: Pick<CustomSheet, 'name' | 'category' | 'counts'>): CustomSheet['counts'] => (isInvestment(s) ? '' : s.counts)
+/** What a sheet really counts as: investment sheets always as spending (as fincomp's custom.summary_refs). */
+export const countsAs = (s: Pick<CustomSheet, 'name' | 'category' | 'counts'>): CustomSheet['counts'] => (isInvestment(s) ? 'spending' : s.counts)
 /** A spending category for money put into investments (e.g. transfers to moomoo). */
 export const isInvestCategory = (c: string) => /invest/i.test(c)
 

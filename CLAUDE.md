@@ -110,10 +110,13 @@ cd web; npm install; npm run dev           # demo data at localhost:5173
   listed in Settings › Sheets; RM tables of a sheet that counts as
   earnings/spending feed the Year End Summary. Managed by fincomp once listed.
   Each has a category: the app groups Sheets by it, and "Investments" ones
-  get their own tab. Investment sheets never count in totals (the transfer
-  out, e.g. to moomoo, is already spending); the Investments tab shows Final
-  as on Home and Final with spending in an "Invest..." category counted as
-  savings (added back). Sheet and trip names are unique across years (an
+  get their own tab. A spending given an "Invest..." category (card, edit,
+  add, or a rule on upload) leaves its month for that year's investment
+  sheet (`app/investments.ts`: added there, then removed like "Not mine";
+  the sheet is made if missing). An investment sheet's first RM table always counts
+  as spending, so Home's Final is the cash left; the Investments tab shows
+  that Final and Final with investments added back as savings, and a
+  one-time button moves rows tagged earlier. Sheet and trip names are unique across years (an
   import from another year adds the year to a clashing name).
 - `old_accounts.py`: an accounts workbook the user kept by hand (template
   layout, .xlsx; zipfile + xml, no openpyxl) copied into the new layout as

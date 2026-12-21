@@ -1588,3 +1588,36 @@ span.wish-preview {
 .invest-nums { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; margin: 0.25rem 0 0; }
 .invest-nums dt { min-width: 0; }
 .invest-nums dd { margin: 0; text-align: right; white-space: nowrap; }
+
+/* Tappable bars (By Category): the button holds the bar's grid and is a full 48px target. */
+.bars.tappable li:has(> .bar-btn) {
+  display: block;
+  padding: 0;
+}
+.bar-btn {
+  display: grid;
+  grid-template-columns: 7.5em 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.bar-btn:hover .bar-name { text-decoration: underline; }
+@container (max-width: 24em) {
+  .bar-btn {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+  }
+  .bar-btn .bar-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

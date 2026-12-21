@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { errorText, useData, useLoad } from '../app/context'
+import { addToInvestments, goesToInvestments, toInvestments } from '../app/investments'
 import { useStored } from '../app/store'
 import { dayMonth, monthName, newestFirst, rm, shortDate, signedRm, todayIso } from '../app/format'
 import { go, href } from '../app/router'
@@ -58,6 +59,7 @@ function MonthBody({ year, month }: { year: number; month: number }) {
   )
   const [editing, setEditing] = useState<Row>()
   const [adding, setAdding] = useState(false)
+  const [category, setCategory] = useState<string>()
 
   const [hidden] = useStored<string[]>('rows.hidden', [])
   // Date filter, kept per month while the app is open (coming back shows the same range).
@@ -78,7 +80,7 @@ function MonthBody({ year, month }: { year: number; month: number }) {
 
   return (
     <div className="month-grid">
-      <Summary s={summary} />
+      <Summary s={summary} onCategory={setCategory} />
       <div className="stack">
         <div className="btn-row end">
           <button className="btn fab-mobile" onClick={() => setAdding(true)} aria-label="Add transaction" data-tour="add-row">
@@ -95,6 +97,14 @@ function MonthBody({ year, month }: { year: number; month: number }) {
       </div>
       {editing && <EditRow row={editing} onClose={() => setEditing(undefined)} />}
       {adding && <AddRow year={year} month={month} onClose={() => setAdding(false)} />}
+      {category !== undefined && (
+        <CategorySheet name={category} period={monthName(year, month)} onClose={() => setCategory(undefined)}
+          rows={load.data.rows.filter((r) => r.kind === 'spend' && !r.trip && !hidden.includes(r.key) && (r.category || '') === category)}
+          onTap={(r) => {
+            setCategory(undefined)
+            setEditing(r)
+          }} />
+      )}
     </div>
   )
 }
@@ -142,7 +152,7 @@ function DateFilter({ year, month, range, onChange, shown, total }: {
   )
 }
 
-function Summary({ s }: { s: MonthSummary }) {
+function Summary({ s, onCategory }: { s: MonthSummary; onCategory(name: string): void }) {
   const maxCat = Math.max(1, ...s.byCategory.map((c) => c.amount))
   const maxImp = Math.max(1, ...s.byImportance.map((c) => c.amount))
   return (
@@ -169,26 +179,78 @@ function Summary({ s }: { s: MonthSummary }) {
       </div>
       <NegativeTrips trips={s.trips} />
       <h3>By Category</h3>
-      <Bars items={s.byCategory} max={maxCat} />
+      <Bars items={s.byCategory} max={maxCat} onTap={onCategory} />
       <h3>By Importance</h3>
       <Bars items={s.byImportance} max={maxImp} />
     </section>
   )
 }
 
-export function Bars({ items, max }: { items: { name: string; amount: number }[]; max: number }) {
+/** `onTap`: each bar with an amount is a button (e.g. a category opens its purchases). */
+export function Bars({ items, max, onTap }: { items: { name: string; amount: number }[]; max: number; onTap?(name: string): void }) {
   return (
-    <ul className="bars">
-      {items.map((c) => (
-        <li key={c.name || '(blank)'} className={c.amount === 0 ? 'zero' : ''}>
-          <span className="bar-name">{c.name || 'Not set'}</span>
-          <span className="bar-track">
-            <span className="bar-fill" style={{ width: `${(c.amount / max) * 100}%` }} />
-          </span>
-          <span className="bar-amt">{c.amount ? rm(c.amount) : '–'}</span>
-        </li>
-      ))}
+    <ul className={onTap ? 'bars tappable' : 'bars'}>
+      {items.map((c) => {
+        const inner = (
+          <>
+            <span className="bar-name">{c.name || 'Not set'}</span>
+            <span className="bar-track">
+              <span className="bar-fill" style={{ width: `${(c.amount / max) * 100}%` }} />
+            </span>
+            <span className="bar-amt">{c.amount ? rm(c.amount) : '–'}</span>
+          </>
+        )
+        return (
+          <li key={c.name || '(blank)'} className={c.amount === 0 ? 'zero' : ''}>
+            {onTap && c.amount ? (
+              <button type="button" className="bar-btn" onClick={() => onTap(c.name)} aria-label={`${c.name || 'Not set'}: ${rm(c.amount)}, show purchases`}>
+                {inner}
+              </button>
+            ) : inner}
+          </li>
+        )
+      })}
     </ul>
+  )
+}
+
+/** The spendings of one category (name '' = no category), newest first, with their total. */
+export function CategorySheet({ name, period, rows, error, retry, onTap, onClose }: {
+  name: string
+  period: string
+  rows?: Row[]
+  error?: string
+  retry?(): void
+  onTap(r: Row): void
+  onClose(): void
+}) {
+  const total = rows?.reduce((a, r) => a + r.amount, 0) ?? 0
+  return (
+    <Sheet title={`${name || 'No category'} · ${period}`} onClose={onClose}>
+      {error && <ErrorBox message={error} retry={retry} />}
+      {!rows && !error && <Loading />}
+      {rows && (
+        <div className="stack">
+          <p className="small">
+            <strong>{rows.length} {rows.length === 1 ? 'purchase' : 'purchases'}: {rm(total)}</strong>
+          </p>
+          <RowList title={name || 'No category'} rows={rows} onTap={onTap} withYear={period.length === 4} />
+        </div>
+      )}
+    </Sheet>
+  )
+}
+
+/** A year's spendings of one category from every month tab (trip tabs aside, as in By Category). */
+export function YearCategorySheet({ year, name, onClose }: { year: number; name: string; onClose(): void }) {
+  const load = useLoad((b) => b.allRows().then((rows) => rows.filter((r) =>
+    r.kind === 'spend' && !r.trip && r.date.startsWith(`${year}-`) && (r.category || '') === name)), [year, name])
+  return (
+    <CategorySheet name={name} period={String(year)} rows={load.data} error={load.error} retry={load.reload} onClose={onClose}
+      onTap={(r) => {
+        onClose()
+        go({ name: 'month', year, month: +r.date.slice(5, 7) })
+      }} />
   )
 }
 
@@ -266,8 +328,11 @@ export function EditRow({ row, onClose }: { row: Row; onClose(): void }) {
       await backend.editRow(row.key, isSpend ? { ...f, ...common, date: common.date } : { item: f.item, remarks: f.remarks, source: f.source, ...common })
       if (big !== undefined && big !== bigNow.data) await backend.setBig({ key: row.key, date: f.date, item: f.item, amount: Number(amount) }, big)
       if (moveTo !== (row.trip ?? '')) await backend.moveRow(row.key, moveTo || null)
+      // An investment category: off the month, onto the year's investment sheet.
+      const invest = !moveTo && goesToInvestments({ ...row, category: f.category, trip: undefined })
+        ? await toInvestments(backend, { key: row.key, date: f.date, item: f.item, amount: Number(amount), remarks: f.remarks }) : ''
       const otherMonth = common.date && common.date.slice(0, 7) !== row.date.slice(0, 7)
-      toast(moveTo !== (row.trip ?? '') ? (moveTo ? `Moved to ${moveTo}` : 'Moved back to its month') : otherMonth ? `Moved to ${monthName(+common.date!.slice(0, 4), +common.date!.slice(5, 7))}` : 'Row updated')
+      toast(invest ? `Moved to ${invest}` : moveTo !== (row.trip ?? '') ? (moveTo ? `Moved to ${moveTo}` : 'Moved back to its month') : otherMonth ? `Moved to ${monthName(+common.date!.slice(0, 4), +common.date!.slice(5, 7))}` : 'Row updated')
       changed()
       onClose()
     } catch (e) {
@@ -382,6 +447,12 @@ function AddRow({ year, month, onClose }: { year: number; month: number; onClose
     setBusy(true)
     setError(undefined)
     try {
+      if (goesToInvestments({ kind: f.kind, category: f.category ?? '', trip: f.trip || undefined, key: '' })) {
+        toast(`Added to ${await addToInvestments(backend, { date: f.date, item: f.item, amount: Number(amount), remarks: f.remarks ?? '' })}`)
+        changed()
+        onClose()
+        return
+      }
       await backend.addRow({ ...f, amount: Number(amount), trip: f.trip || undefined,
         currency: isSpend && trip ? f.currency || undefined : undefined })
       toast(f.trip ? (isSpend ? `Added to ${f.trip}` : `Added to ${f.trip} as paid back to you`) : 'Added')

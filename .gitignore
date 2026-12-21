@@ -40,3 +40,6 @@ NOTES.local.md
 
 # graphify knowledge graph (local, generated)
 graphify-out/
+
+# Downloaded accounts spreadsheets for local analysis (personal data).
+private/

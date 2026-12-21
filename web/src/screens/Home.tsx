@@ -3,11 +3,11 @@ import { monthName, rm } from '../app/format'
 import { href } from '../app/router'
 import type { YearSummary } from '../data/Backend'
 import { ErrorBox, Loading } from '../components/ui'
-import { Bars } from './Month'
+import { Bars, YearCategorySheet } from './Month'
 import { NotesCard } from '../components/Notes'
 import { wishTotal } from './Wishlist'
 import { dueSoon, planWishReminders } from '../app/wishReminders'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 export function Home() {
   const load = useLoad(async (b) => {
@@ -109,8 +109,10 @@ function YearCards({ years }: { years: YearSummary[] }) {
   const year = years.find((y) => y.year === now) ?? years.at(-1)!
   const sum = (k: 'earnings' | 'spendings' | 'trips' | 'final') => years.reduce((a, y) => a + y[k], 0)
   const first = years[0].year
+  const [category, setCategory] = useState<string>()
   return (
     <>
+      {category !== undefined && <YearCategorySheet year={year.year} name={category} onClose={() => setCategory(undefined)} />}
       <section className="card summary-card">
         <div className="eyebrow">{year.year === now ? `${year.year} so far` : year.year}</div>
         <Totals earnings={year.earnings} spendings={year.spendings} trips={year.trips} final={year.final} />
@@ -123,7 +125,7 @@ function YearCards({ years }: { years: YearSummary[] }) {
         {year.byCategory.length > 0 && (
           <>
             <h3>By Category</h3>
-            <Bars items={year.byCategory} max={Math.max(1, ...year.byCategory.map((c) => c.amount))} />
+            <Bars items={year.byCategory} max={Math.max(1, ...year.byCategory.map((c) => c.amount))} onTap={setCategory} />
           </>
         )}
       </section>

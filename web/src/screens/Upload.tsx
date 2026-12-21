@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStored } from '../app/store'
 import { backgroundProgress, backgroundStart, backgroundStop, canRunInBackground } from '../app/background'
 import { errorText, useData, useLoad } from '../app/context'
+import { moveTagged } from '../app/investments'
 import { monthName } from '../app/format'
 import { href } from '../app/router'
 import { PinGate } from '../components/PinGate'
@@ -68,7 +69,9 @@ function UploadInner() {
       })
       const ok = out.filter((r) => r.status === 'ok').length
       const cards = out.reduce((a, r) => a + (r.cardsAdded ?? 0), 0)
-      done = `${ok} of ${out.length} ${out.length === 1 ? 'file' : 'files'} uploaded${cards ? ` · ${cards} to update` : ''}`
+      // Rows your rules tagged with an investment category get no card: move them to the investment sheet now.
+      const { moved } = ok ? await moveTagged(backend) : { moved: 0 }
+      done = `${ok} of ${out.length} ${out.length === 1 ? 'file' : 'files'} uploaded${cards ? ` · ${cards} to update` : ''}${moved ? ` · ${moved} moved to investments` : ''}`
       // Replace earlier results for the same files, keep the order picked.
       setResults((prev) => {
         const byFile = new Map(prev.map((r) => [r.file, r]))

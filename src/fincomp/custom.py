@@ -199,14 +199,18 @@ def is_investment(sheet: CustomSheet) -> bool:
 
 
 def summary_refs(sheets: list[CustomSheet], titles: set[str], year: int) -> tuple[list[str], list[str]]:
-    """Cells to add to the Year End Summary: (earnings, spending). Investment sheets never count:
-    the money put in is already spending in the month tabs (the transfer out)."""
+    """Cells to add to the Year End Summary: (earnings, spending). Investment sheets always count as
+    spending: the app moves money put into investments off the month tabs onto them, so Home's Final
+    is the cash you have left. Only their first RM table (money put in; a later one may be dividends)."""
     earn, spend = [], []
     for s in sheets:
-        if s.year != year or s.name not in titles or s.counts not in ("earnings", "spending") or is_investment(s):
+        invest = is_investment(s)
+        counts = "spending" if invest else s.counts
+        if s.year != year or s.name not in titles or counts not in ("earnings", "spending"):
             continue
         refs = [f"{quote(s.name)}!{total_cell(i)}" for i, t in enumerate(s.tables) if is_rm(t.currency)]
-        (earn if s.counts == "earnings" else spend).extend(refs)
+        refs = refs[:1] if invest else refs
+        (earn if counts == "earnings" else spend).extend(refs)
     return earn, spend
 
 

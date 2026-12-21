@@ -455,6 +455,7 @@ export class PyodideBackend implements Backend {
     if (answer.category) fields.category = answer.category
     if (answer.importance) fields.importance = answer.importance
     if (Object.keys(fields).length) await this.writeFields(at, key, fields)
+    this.rowsAt.set(key, { book: at.book, tab: at.tab, trip: at.trip }) // still a row: e.g. moved to investments next
     await this.removeCard(at.book, key)
     writeLater(readLater().filter((k) => k !== key))
     if (answer.category) this.history?.push([answer.item || at.card.item, at.card.remarks, answer.category])
