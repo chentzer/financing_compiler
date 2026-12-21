@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 /**
  * Hash routes, so the same build works on GitHub Pages and in Capacitor
  * without server rewrites:
- *   #/  #/upload  #/cards  #/month/2026-09  #/year/2026  #/trips  #/trips/<name>  #/investments  #/sheets  #/sheets/<name>  #/settings/rules
+ *   #/  #/upload  #/cards  #/month/2026-09  #/year/2026  #/trips  #/trips/<name>  #/events/<sheet>  #/investments  #/sheets  #/sheets/<name>  #/settings/rules
  */
 export type Route =
   | { name: 'home' }
@@ -13,6 +13,7 @@ export type Route =
   | { name: 'year'; year?: number }
   | { name: 'search' }
   | { name: 'trips'; trip?: string }
+  | { name: 'events'; sheet: string } // a sheet like Chinese New Year; the list of events is 'trips'
   | { name: 'investments'; sheet?: string }
   | { name: 'sheets'; sheet?: string }
   | { name: 'settings'; tab?: string }
@@ -37,6 +38,8 @@ export function parseRoute(hash: string): Route {
       return /^\d{4}$/.test(parts[1] ?? '') ? { name: 'year', year: +parts[1] } : { name: 'year' }
     case 'trips':
       return { name: 'trips', trip: parts[1] ? decodeURIComponent(parts[1]) : undefined }
+    case 'events':
+      return parts[1] ? { name: 'events', sheet: decodeURIComponent(parts[1]) } : { name: 'trips' }
     case 'investments':
       return { name: 'investments', sheet: parts[1] ? decodeURIComponent(parts[1]) : undefined }
     case 'sheets':
@@ -60,6 +63,8 @@ export function href(r: Route): string {
       return r.year ? `#/year/${r.year}` : '#/year'
     case 'trips':
       return r.trip ? `#/trips/${encodeURIComponent(r.trip)}` : '#/trips'
+    case 'events':
+      return `#/events/${encodeURIComponent(r.sheet)}`
     case 'investments':
       return r.sheet ? `#/investments/${encodeURIComponent(r.sheet)}` : '#/investments'
     case 'sheets':
@@ -69,8 +74,37 @@ export function href(r: Route): string {
   }
 }
 
-export function go(r: Route): void {
+/** `fresh`: a jump from outside the page (the tour, a share), with nothing to go back to. */
+export function go(r: Route, fresh = false): void {
+  via = fresh ? undefined : 'page'
   window.location.hash = href(r)
+}
+
+/** The pages you came through to this one, for the header's back arrow. The tabs start afresh. */
+let trail: Route[] = []
+/** What the last tap was on: a link in the page, or one of the tabs. Undefined: the phone's own back button. */
+let via: 'page' | 'nav' | undefined
+
+const detail = (r: Route) => ('trip' in r && r.trip) || ('sheet' in r && r.sheet) || ('tab' in r && r.tab)
+/** The next month, another year: a step sideways, so back still goes to where you came from. */
+const sideways = (a: Route, b: Route) => a.name === b.name && !!detail(a) === !!detail(b)
+
+function follow(from: Route, to: Route): void {
+  const seen = trail.findIndex((r) => href(r) === href(to))
+  if (via === 'nav') trail = []
+  else if (seen >= 0) trail = trail.slice(0, seen)
+  else if (!via) trail = []
+  else if (!sideways(from, to)) trail = [...trail, from]
+  via = undefined
+}
+
+/** Where the back arrow goes: the page you came from, else the list this one is in. None on a tab's first page. */
+export function backFrom(r: Route): Route | undefined {
+  if (r.name === 'home') return undefined
+  const last = trail.at(-1)
+  if (last) return last
+  if (!detail(r)) return undefined
+  return r.name === 'events' ? { name: 'trips' } : ({ name: r.name } as Route)
 }
 
 /** Where each page was scrolled to, so coming back to it lands in the same place. */
@@ -84,7 +118,13 @@ export function useRoute(): Route {
       // Mid-switch the address already says the next page while this one is reset to the top: skip that.
       if (window.location.hash === page) scrolled.set(page, window.scrollY)
     }
+    const onClick = (e: MouseEvent) => {
+      onScroll()
+      const link = e.target instanceof Element ? e.target.closest('a[href^="#"]') : null
+      if (link && link.getAttribute('href') !== window.location.hash) via = link.closest('nav') ? 'nav' : 'page'
+    }
     const on = () => {
+      follow(parseRoute(page), parseRoute(window.location.hash))
       page = window.location.hash
       setRoute(parseRoute(page))
       // The page may still be drawing: keep trying until it is tall enough (up to a second).
@@ -100,11 +140,11 @@ export function useRoute(): Route {
     window.addEventListener('hashchange', on)
     window.addEventListener('scroll', onScroll, { passive: true })
     // Also on every tap, before a link can change the page (scroll events can lag behind).
-    window.addEventListener('click', onScroll, true)
+    window.addEventListener('click', onClick, true)
     return () => {
       window.removeEventListener('hashchange', on)
       window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('click', onScroll, true)
+      window.removeEventListener('click', onClick, true)
     }
   }, [])
   return route

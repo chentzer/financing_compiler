@@ -32,7 +32,7 @@ function upload(files: UploadFile[]): void {
   setStored('upload.results', [])
   setStored('upload.error', undefined)
   setStored('upload.auto', true)
-  go({ name: 'upload' })
+  go({ name: 'upload' }, true)
 }
 
 export interface WishDraft {
@@ -61,7 +61,7 @@ function wish(texts: { text: string; subject?: string }[]): void {
   if (!texts.length) return
   const last = texts[texts.length - 1]
   setStored<WishDraft | undefined>('wishlist.shared', wishDraft(last.text, last.subject))
-  go({ name: 'wishlist' })
+  go({ name: 'wishlist' }, true)
 }
 
 /** Start listening; call once after sign-in. Returns a stop function. */
@@ -75,7 +75,7 @@ export function listenForShares(): () => void {
         if (note) {
           // The "Add note" shortcut: Home opens the note form.
           setStored('notes.open', true)
-          go({ name: 'home' })
+          go({ name: 'home' }, true)
         }
       }, () => undefined)
     void pull() // shared while the app was closed

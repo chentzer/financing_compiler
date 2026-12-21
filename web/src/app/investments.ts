@@ -18,7 +18,7 @@ async function investTable(b: Backend, year: number): Promise<{ name: string; ta
   }
   let table = s.tables.findIndex((t) => isRm(t.currency))
   if (table < 0) {
-    s = { ...s, tables: [...s.tables, { name: 'Put in (RM)', currency: 'RM', label: 'Item' }] }
+    s = { ...s, tables: [...s.tables, { name: 'Money put in', currency: 'RM', label: 'Item' }] }
     await b.saveSheet(s)
     table = s.tables.length - 1
   }

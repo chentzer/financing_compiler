@@ -48,7 +48,7 @@ cd web; npm install; npm run dev           # demo data at localhost:5173
   card charge or DuitNow that is the same money as a "paid" bill or a
   payment is left out (`pipeline.settle_splitwise`; Different = Reviewed
   "bank key~splitwise key"); never paired as transfers. A "paid" bill can
-  count the whole bill instead (Trips screen, tap the bill: Reviewed
+  count the whole bill instead (Events screen, tap the bill: Reviewed
   "whole:<key>", `accounts.WHOLE`, and the row's amount is rewritten); so
   repayment DuitNows always get a card rather than being dropped. Never converted: a row in VND keeps its VND
   amount (Transaction.amount; `accounts.foreign_currency` reads the code from
@@ -105,16 +105,22 @@ cd web; npm install; npm run dev           # demo data at localhost:5173
   then common shop words). Categories are the user's list (Settings ›
   Lists); adding one rewrites month tabs' By Category block and dropdowns
   (`sheetplan.category_refresh`).
-- `custom.py`: custom sheets (app's Sheets section): tabs of tables
+- `custom.py`: custom sheets: tabs of tables
   (Date | <label> | Amount (<currency>) | Remarks | key), 6 columns each,
   listed in Settings › Sheets; RM tables of a sheet that counts as
   earnings/spending feed the Year End Summary. Managed by fincomp once listed.
-  Each has a category: the app groups Sheets by it, and "Investments" ones
-  get their own tab. A spending given an "Invest..." category (card, edit,
+  The category decides the page (`Backend.sheetKind`): "Investments" on
+  Lists › Investments, "My lists" (or not counted, no category and no year
+  in the name: lists the user only refers to) on Lists › My lists, and the
+  rest (Chinese New Year) are events, on Accounts › Events with the trips
+  (route "trips"). A spending given an "Invest..." category (card, edit,
   add, or a rule on upload) leaves its month for that year's investment
   sheet (`app/investments.ts`: added there, then removed like "Not mine";
   the sheet is made if missing). An investment sheet's first RM table always counts
-  as spending, so Home's Final is the cash left; the Investments tab shows
+  as spending. The user's rule: only the Investments page treats investments
+  as assets; every other total (Home, Month, Year, each month's Final) counts
+  them as spending, in the month of their date (`Backend.investedIn`,
+  `withInvested`), without listing them as rows. The Investments tab shows
   that Final and Final with investments added back as savings, and a
   one-time button moves rows tagged earlier. Sheet and trip names are unique across years (an
   import from another year adds the year to a clashing name).
@@ -124,7 +130,7 @@ cd web; npm install; npm run dev           # demo data at localhost:5173
   Trip tabs (2023 "Japan Trip" layout) become a trip in Settings plus all
   three blocks; other table tabs (ang pao) become custom sheets.
 - `overview.py`: what Home (this year's and to-date totals, from each
-  month's summary cells and the Year End Summary) and the Trips screen
+  month's summary cells and the Year End Summary) and the Events screen
   (one trip tab's blocks) read back.
 - `webapi.py`: the JSON-in/JSON-out functions the web app calls through
   Pyodide.
@@ -143,11 +149,11 @@ numpy, camelot, openpyxl and gspread.
 - Trip tabs (the user's 2025 trip sheets): RM spending A-G (key in H), paid
   back to you (RM) J-M (key in N), summary P-Q with the trip total in Q4 =
   RM spent + each currency x its rate - paid back (each block's sum skips
-  rows whose Remarks start "Not counted", toggled on the Trips screen:
+  rows whose Remarks start "Not counted", toggled on the Events screen:
   `sheetplan.row_counted`); then one spending block
   per currency from S (Trip.currency + Trip.extra, each with its rate), then
   money received in other currencies. Month X5 = trips ending that month,
-  Final (X6) subtracts it. Trips are added and changed on the Trips screen,
+  Final (X6) subtracts it. Trips are added and changed on the Events screen,
   not in Settings. Rows the app adds by hand get "m-..." keys.
 - Never reorder or write to tabs fincomp doesn't manage; insert new tabs
   before the next managed tab in date order.
@@ -169,7 +175,9 @@ check it at 375px wide, in light and dark, and at 200% text size.
    across its top, all visible, never hidden behind "More". Tabs only
    navigate: an action (add, save, upload now) is a button on the screen,
    never a tab. Rarely used places (Settings) go in the header, not the
-   bar. Desktop (900px+) uses the side nav with every page listed.
+   bar. Desktop (900px+) uses the side nav with every page listed. Any page
+   opened from another has the back arrow in the header, to the page it was
+   opened from, else its list (`router.backFrom`): no back links in pages.
 3. **Touch targets.** Every tappable thing is at least 48x48 px on phones
    (Android 48dp; Apple 44pt). The icon or text can be smaller: padding
    makes up the rest. Never below 24x24 (WCAG 2.2). This includes text

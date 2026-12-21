@@ -121,7 +121,10 @@ export interface MonthSummary extends Month {
   byCategory: { name: Category | ''; amount: number }[]
   byImportance: { name: Importance | ''; amount: number }[]
   earnings: number
+  /** Investments of this month included. */
   spendings: number
+  /** Of spendings, what is on the year's investment sheets (not a row of the month). */
+  invested: number
   /** Trips ending this month (their totals come off Final). */
   trips: { name: string; total: number }[]
   tripsTotal: number
@@ -281,8 +284,10 @@ export interface YearSummary {
   months: { month: number; earnings: number; spendings: number; trips: number; final: number }[]
   byCategory: { name: string; amount: number }[]
   earnings: number
-  /** Not counting trips. */
+  /** Not counting trips; investments included. */
   spendings: number
+  /** Of spendings, what is on the year's investment sheets (not rows of the months). */
+  invested: number
   trips: number
   /** earnings - spendings - trips */
   final: number
@@ -302,7 +307,7 @@ export interface SheetTable {
   label: string
 }
 
-/** A tab of your own in a year's spreadsheet (Sheets section), e.g. "Chinese New Year". */
+/** A tab of your own in a year's spreadsheet, e.g. "Chinese New Year". */
 export interface CustomSheet {
   name: string
   year: number
@@ -314,7 +319,7 @@ export interface CustomSheet {
   category?: string
 }
 
-/** Sheets in this category are on the Investments tab instead of Sheets. */
+/** Sheets in this category are on Lists › Investments. */
 export const INVESTMENTS = 'Investments'
 /** Words that mean the same group, whatever a year's sheet was called. */
 const GROUPS: [RegExp, string][] = [
@@ -322,16 +327,44 @@ const GROUPS: [RegExp, string][] = [
   [/\bcny\b|chinese new year|new years?\b|ang ?pa[ow]|hong ?bao|red packet|lunar new year/i, 'Chinese New Year'],
 ]
 
+/** Lists you only refer to, e.g. expected monthly spendings: Lists › My lists, by name. */
+export const MY_LISTS = 'My lists'
+/** An event sheet given no category when it's made. */
+export const OTHER_EVENTS = 'Other events'
+
 /** Which group a sheet sits in: its category (or name), tidied so every year's sheet for the
- * same thing lands together ("CNY", "New Years", "Chinese New Year 2026" → Chinese New Year). */
-export function sheetCategory(s: Pick<CustomSheet, 'name' | 'category'>): string {
+ * same thing lands together ("CNY", "New Years", "Chinese New Year 2026" → Chinese New Year).
+ * Not counted, no category of its own and no year in its name: one of My lists. */
+export function sheetCategory(s: Pick<CustomSheet, 'name' | 'category'> & { counts?: CustomSheet['counts'] }): string {
   const text = (s.category ?? '').trim() || s.name
   for (const [re, group] of GROUPS) if (re.test(text)) return group
-  return text.replace(/\s*\(?\b(19|20)\d{2}\)?\s*$/, '').trim() || text
+  const bare = text.replace(/\s*\(?\b(19|20)\d{2}\)?\s*$/, '').trim() || text
+  return bare === s.name && !s.counts ? MY_LISTS : bare
+}
+/** Which page a sheet is on: Lists › Investments, Lists › My lists, or with the trips on Accounts › Events. */
+export type SheetKind = 'investments' | 'lists' | 'events'
+export function sheetKind(s: Parameters<typeof sheetCategory>[0]): SheetKind {
+  const c = sheetCategory(s).toLowerCase()
+  return c === INVESTMENTS.toLowerCase() ? 'investments' : c === MY_LISTS.toLowerCase() ? 'lists' : 'events'
 }
 export const isInvestment = (s: Pick<CustomSheet, 'name' | 'category'>) => sheetCategory(s).toLowerCase() === INVESTMENTS.toLowerCase()
 /** What a sheet really counts as: investment sheets always as spending (as fincomp's custom.summary_refs). */
 export const countsAs = (s: Pick<CustomSheet, 'name' | 'category' | 'counts'>): CustomSheet['counts'] => (isInvestment(s) ? 'spending' : s.counts)
+/** Money put into investments in `year`, from each investment sheet's first RM table (as custom.summary_refs):
+ * every total outside Lists › Investments counts it as spending, in the month of its date. */
+export async function investedIn(b: Pick<Backend, 'listSheets' | 'sheetRows'>, year: number): Promise<{ sheet: string; total: number; byMonth: number[] }[]> {
+  const sheets = (await b.listSheets()).filter((s) => s.year === year && isInvestment(s))
+  return Promise.all(sheets.map(async ({ name }) => {
+    const put = (await b.sheetRows(name)).find((t) => !t.currency || /^(rm|myr)$/i.test(t.currency))
+    const byMonth = Array<number>(13).fill(0) // [1..12]
+    for (const r of put?.rows ?? []) if (r.date.startsWith(`${year}-`)) byMonth[+r.date.slice(5, 7)] += r.amount
+    return { sheet: name, total: put?.total ?? 0, byMonth }
+  }))
+}
+/** A month's or year's totals with `amount` more spent on investments. */
+export function withInvested<T extends { spendings: number; final: number }>(t: T, amount: number): T {
+  return { ...t, spendings: Math.round((t.spendings + amount) * 100) / 100, final: Math.round((t.final - amount) * 100) / 100 }
+}
 /** A spending category for money put into investments (e.g. transfers to moomoo). */
 export const isInvestCategory = (c: string) => /invest/i.test(c)
 
@@ -453,7 +486,7 @@ export interface Backend {
   /** RM rows go back to their months. Returns how many rows stay on the tab (foreign money has no month). */
   deleteTrip(name: string): Promise<number>
 
-  /** Your own sheets (Sheets section). */
+  /** Your own sheets: investments, events and lists (sheetKind). */
   listSheets(): Promise<CustomSheet[]>
   /** Make or change a sheet (its tab follows). Tables can be added or renamed, never removed. */
   saveSheet(sheet: CustomSheet, previousName?: string): Promise<void>

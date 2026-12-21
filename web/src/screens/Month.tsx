@@ -7,7 +7,7 @@ import { go, href } from '../app/router'
 import { CategoryPicker } from '../components/CategoryPicker'
 import { Chips, Empty, ErrorBox, Field, Loading, Sheet } from '../components/ui'
 import { IMPORTANCE, STATEMENT_SOURCES, type Kind, type Month as MonthT, type MonthSummary, type NewRow, type Row, type Trip } from '../data/Backend'
-import { NegativeTrips } from './Home'
+import { InvestedNote, NegativeTrips } from './Home'
 
 export function Month({ year, month }: { year?: number; month?: number }) {
   const months = useLoad((b) => b.listMonths())
@@ -177,6 +177,7 @@ function Summary({ s, onCategory }: { s: MonthSummary; onCategory(name: string):
           <span className={s.final < 0 ? 'amount neg' : 'amount pos'}>{rm(s.final)}</span>
         </div>
       </div>
+      <InvestedNote amount={s.invested} />
       <NegativeTrips trips={s.trips} />
       <h3>By Category</h3>
       <Bars items={s.byCategory} max={maxCat} onTap={onCategory} />

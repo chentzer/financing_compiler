@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { errorText, useData, useLoad } from '../app/context'
 import { newestFirst, rm, shortDate, todayIso } from '../app/format'
-import { go, href } from '../app/router'
+import { go, href, type Route } from '../app/router'
 import { moveTagged } from '../app/investments'
 import { Chips, Empty, ErrorBox, Field, Loading, Sheet } from '../components/ui'
-import { INVESTMENTS, countsAs, isInvestCategory, isInvestment, sheetCategory, type CustomSheet, type SheetRow, type SheetTable, type SheetTableRows, type YearSummary } from '../data/Backend'
+import { INVESTMENTS, MY_LISTS, OTHER_EVENTS, countsAs, isInvestCategory, isInvestment, sheetCategory, sheetKind, type CustomSheet, type SheetKind, type SheetRow, type SheetTable, type SheetTableRows, type YearSummary } from '../data/Backend'
 
 const COUNTS: Record<ReturnType<typeof countsAs>, string> = {
   earnings: 'Counts as earnings',
@@ -13,19 +13,18 @@ const COUNTS: Record<ReturnType<typeof countsAs>, string> = {
 }
 const CURRENCIES = ['RM', 'SGD', 'JPY', 'USD', 'THB', 'KRW', 'TWD', 'HKD', 'CNY', 'IDR', 'EUR', 'GBP', 'AUD']
 
-/** "Chinese New Year 2026" under Chinese New Year adds nothing: show the tables instead. */
-function sameAsGroup(name: string, group: string): boolean {
-  const bare = name.replace(/\s*\(?\b(19|20)\d{2}\)?\s*$/, '').trim().toLowerCase()
-  // "CNY", "New Years", "Chinese New Year 2026" all just say Chinese New Year; "Unit Trusts" says more than Investments.
-  return bare === group.toLowerCase() || (group === 'Chinese New Year' && sheetCategory({ name }) === group)
-}
-
 function money(amount: number, currency: string): string {
   const n = amount.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return currency.toUpperCase() === 'RM' || currency.toUpperCase() === 'MYR' ? `RM ${n}` : `${n} ${currency}`
 }
 
-type Section = 'sheets' | 'investments'
+type Section = 'sheets' | 'investments' | 'events'
+
+/** The group an event gets from its name alone. */
+function autoGroup(name: string): string {
+  const g = sheetCategory({ name: name.trim() })
+  return g === MY_LISTS ? OTHER_EVENTS : g
+}
 
 /** On: the sheet's RM tables are added to the year's earnings or spending (Year End Summary, Home). */
 function CountsToggle({ sheet, onChange, disabled }: { sheet: Pick<CustomSheet, 'name' | 'category' | 'counts'>; onChange(v: CustomSheet['counts']): void; disabled?: boolean }) {
@@ -52,73 +51,110 @@ function CountsToggle({ sheet, onChange, disabled }: { sheet: Pick<CustomSheet, 
   )
 }
 
-/** Your own sheets: tabs like "Chinese New Year" made of tables you define. Sheets in the
- * Investments category are on their own tab (section "investments"). */
+/** Where a page's "back" goes, and where a sheet of each kind lives. */
+const LIST: Record<Section, { route: Route; back: string }> = {
+  investments: { route: { name: 'investments' }, back: 'All investments' },
+  events: { route: { name: 'trips' }, back: 'All events' },
+  sheets: { route: { name: 'sheets' }, back: 'My lists' },
+}
+const SECTION_OF: Record<SheetKind, Section> = { investments: 'investments', events: 'events', lists: 'sheets' }
+
+/** Your own sheets: tabs made of tables you define. Investments and lists you refer to are listed here; events
+ * (Chinese New Year) are listed with the trips (Trips.tsx, EventSheets). */
 export function Sheets({ sheet, section = 'sheets' }: { sheet?: string; section?: Section }) {
-  return sheet ? <SheetView name={sheet} section={section} /> : <SheetList section={section} />
+  if (sheet) return <SheetView name={sheet} section={section} />
+  return section === 'investments' ? <InvestList /> : <MyLists />
 }
 
-function SheetList({ section }: { section: Section }) {
+function InvestList() {
   const load = useLoad((b) => b.listSheets())
   const [adding, setAdding] = useState(false)
   if (load.error) return <ErrorBox message={load.error} retry={load.reload} />
   if (!load.data) return <Loading />
-  const invest = section === 'investments'
-  const mine = load.data.filter((s) => isInvestment(s) === invest)
-  // Grouped by category (e.g. every year's Chinese New Year together), newest year first.
-  const groups = [...new Set(mine.map(sheetCategory))].sort((a, b) => a.localeCompare(b))
-
+  const mine = load.data.filter(isInvestment)
   return (
     <div className="stack">
       <p className="muted">
-        {invest
-          ? 'Your investment sheets: what you put in, took out or earned, in tables of your own. Any sheet in the Investments category shows here.'
-          : "Sheets of your own, next to the months in that year's spreadsheet: ang pao, a side business, savings for something. Each has one or more tables (Date, a name column, Amount, Remarks), in RM or another currency."}
+        Your investment sheets: what you put in, took out or earned, in tables of your own. Any sheet in the Investments category shows here.
       </p>
-      {invest && <InvestSavings />}
+      <InvestSavings />
       <div className="btn-row">
-        <button className="btn primary" onClick={() => setAdding(true)}>
-          {invest ? '+ New investment sheet' : '+ New sheet'}
-        </button>
+        <button className="btn primary" onClick={() => setAdding(true)}>+ New investment sheet</button>
       </div>
-      {mine.length === 0 &&
-        (invest ? (
-          <Empty title="No investment sheets yet">Make one, or set a sheet's category to Investments.</Empty>
-        ) : (
-          <Empty title="No sheets yet">Make one for anything that isn't a month or a trip.</Empty>
-        ))}
-      {groups.map((g) => (
-        <section key={g} className="card flush">
-          <h3 className="list-title">{invest && groups.length === 1 ? 'Sheets' : g}</h3>
+      {mine.length === 0
+        ? <Empty title="No investment sheets yet">Make one, or set a sheet's category to Investments.</Empty>
+        : <YearRows title="Sheets" sheets={mine} section="investments" />}
+      {adding && <SheetForm existing={load.data} section="investments" onClose={() => setAdding(false)} />}
+    </div>
+  )
+}
+
+/** Lists you only refer to, by name. With just one, it opens straight away. */
+function MyLists() {
+  const load = useLoad((b) => b.listSheets())
+  const [adding, setAdding] = useState(false)
+  if (load.error) return <ErrorBox message={load.error} retry={load.reload} />
+  if (!load.data) return <Loading />
+  const mine = load.data.filter((s) => sheetKind(s) === 'lists').sort((a, b) => a.name.localeCompare(b.name))
+  return (
+    <div className="stack">
+      {mine.length === 0 && <Empty title="No lists yet">Make one for anything you refer to, like what you expect to spend each month.</Empty>}
+      {mine.length === 1 && <SheetView key={mine[0].name} name={mine[0].name} section="sheets" />}
+      {mine.length > 1 && (
+        <section className="card flush">
           <ul className="rows">
-            {mine.filter((s) => sheetCategory(s) === g).sort((a, b) => b.year - a.year || a.name.localeCompare(b.name)).map((s) => (
+            {mine.map((s) => (
               <li key={s.name}>
-                <a className="row" href={href({ name: section, sheet: s.name })}>
-                  {/* The year leads; the name only when it says more than the group does. */}
-                  <span className="row-date year">{s.year}</span>
-                  <span className="row-main">
-                    {!sameAsGroup(s.name, g) && <span className="row-item">{s.name}</span>}
-                    <span className={sameAsGroup(s.name, g) ? 'row-item' : 'row-sub'}>
-                      <span>{s.tables.map((t) => t.name).filter((n) => n !== s.name).join(' · ') || `${s.tables.length} ${s.tables.length === 1 ? 'table' : 'tables'}`}</span>
-                    </span>
-                    <span className="row-sub">
-                      {!invest && <span className={countsAs(s) ? 'pos' : ''}>{COUNTS[countsAs(s)]}</span>}
-                    </span>
-                  </span>
-                  <span className="chev" aria-hidden>
-                    ›
-                  </span>
+                <a className="row" href={href({ name: 'sheets', sheet: s.name })}>
+                  <span className="row-main"><span className="row-item">{s.name}</span></span>
+                  <span className="chev" aria-hidden>›</span>
                 </a>
               </li>
             ))}
           </ul>
         </section>
-      ))}
-      {adding && <SheetForm existing={load.data} section={section} onClose={() => setAdding(false)} />}
+      )}
+      <div className="btn-row">
+        <button className={mine.length === 1 ? 'btn' : 'btn primary'} onClick={() => setAdding(true)}>+ New list</button>
+      </div>
+      {adding && <SheetForm existing={load.data} section="sheets" onClose={() => setAdding(false)} />}
     </div>
   )
 }
 
+/** Events that aren't trips, each kind together (every year's Chinese New Year). */
+export function EventSheets({ sheets }: { sheets: CustomSheet[] }) {
+  const mine = sheets.filter((s) => sheetKind(s) === 'events')
+  const groups = [...new Set(mine.map(sheetCategory))].sort((a, b) => a.localeCompare(b))
+  return groups.map((g) => <YearRows key={g} title={g} sheets={mine.filter((s) => sheetCategory(s) === g)} section="events" />)
+}
+
+function YearRows({ title, sheets, section }: { title: string; sheets: CustomSheet[]; section: 'investments' | 'events' }) {
+  return (
+    <section className="card flush">
+      <h3 className="list-title">{title}</h3>
+      <ul className="rows">
+        {[...sheets].sort((a, b) => b.year - a.year || a.name.localeCompare(b.name)).map((s) => (
+          <li key={s.name}>
+            <a className="row" href={href({ name: section, sheet: s.name })} aria-label={`${s.name}, ${s.year}`}>
+              <span className="row-date year">{s.year}</span>
+              <span className="row-main">
+                {/* The year is enough, unless two sheets here share it or it's a mixed group. */}
+                {(title === OTHER_EVENTS || sheets.filter((x) => x.year === s.year).length > 1) && <span className="row-item">{s.name}</span>}
+                {section === 'events' && (
+                  <span className="row-sub"><span className={countsAs(s) ? 'pos' : ''}>{COUNTS[countsAs(s)]}</span></span>
+                )}
+              </span>
+              <span className="chev" aria-hidden>›</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** `only`: shown as the whole My lists page, so there is no list to go back to. */
 function SheetView({ name, section }: { name: string; section: Section }) {
   const { backend, changed, toast } = useData()
   const [saving, setSaving] = useState(false)
@@ -131,14 +167,12 @@ function SheetView({ name, section }: { name: string; section: Section }) {
 
   if (load.error || sheets.error) return <ErrorBox message={(load.error ?? sheets.error)!} retry={load.reload} />
   if (!load.data || !sheets.data) return <Loading />
-  if (!sheet) return <Empty title="Sheet not found"><a className="btn" href={href({ name: section })}>All sheets</a></Empty>
+  if (!sheet) return <Empty title="Sheet not found"><a className="btn" href={href(LIST[section].route)}>{LIST[section].back}</a></Empty>
+  const isList = sheetKind(sheet) === 'lists'
 
   return (
     <div className="stack">
       <div className="btn-row">
-        <a className="btn ghost" href={href({ name: section })}>
-          ‹ {section === 'investments' ? 'All investments' : 'All sheets'}
-        </a>
         {link.data && (
           <a className="btn ghost push-left-auto" href={link.data} target="_blank" rel="noreferrer"
             title="Edit this sheet yourself in Google Sheets">
@@ -146,13 +180,13 @@ function SheetView({ name, section }: { name: string; section: Section }) {
           </a>
         )}
         <button className={link.data ? 'btn' : 'btn push-left-auto'} onClick={() => setEditing(true)}>
-          Edit sheet
+          {isList ? 'Edit list' : 'Edit sheet'}
         </button>
       </div>
       <h2 className="grow">
-        {sheet.name} <span className="muted small">{sheet.year} · {sheetCategory(sheet)}{isInvestment(sheet) ? '' : ` · ${COUNTS[countsAs(sheet)]}`}</span>
+        {sheet.name}{!isList && <span className="muted small"> {sheet.year} · {sheetCategory(sheet)}{isInvestment(sheet) ? '' : ` · ${COUNTS[countsAs(sheet)]}`}</span>}
       </h2>
-      <section className="card">
+      {sheetKind(sheet) === 'events' && <section className="card">
         <CountsToggle sheet={sheet} disabled={saving} onChange={async (counts) => {
           setSaving(true)
           try {
@@ -165,7 +199,7 @@ function SheetView({ name, section }: { name: string; section: Section }) {
             setSaving(false)
           }
         }} />
-      </section>
+      </section>}
       <div className="lists-pair">
         {load.data.map((t) => (
           <section key={t.index} className="card flush">
@@ -205,15 +239,17 @@ function SheetView({ name, section }: { name: string; section: Section }) {
   )
 }
 
-function SheetForm({ sheet, existing, section, onClose }: { sheet?: CustomSheet; existing: CustomSheet[]; section: Section; onClose(): void }) {
+export function SheetForm({ sheet, existing, section, onClose }: { sheet?: CustomSheet; existing: CustomSheet[]; section: Section; onClose(): void }) {
   const { backend, changed, toast } = useData()
+  const kind0: SheetKind = sheet ? sheetKind(sheet) : section === 'sheets' ? 'lists' : section
+  const [isList, setIsList] = useState(kind0 === 'lists')
   const [s, setS] = useState<CustomSheet>(
-    sheet ? { ...sheet, category: sheetCategory(sheet) } : {
+    sheet ? { ...sheet, category: kind0 === 'lists' ? '' : sheetCategory(sheet) } : {
       name: '', year: new Date().getFullYear(), counts: '', category: section === 'investments' ? INVESTMENTS : '',
       tables: [{ name: 'Table 1', currency: 'RM', label: 'Item' }],
     },
   )
-  const categories = [...new Set([INVESTMENTS, ...existing.map(sheetCategory)])].sort()
+  const categories = [...new Set([INVESTMENTS, ...existing.map(sheetCategory)])].filter((c) => c !== MY_LISTS).sort()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [deleting, setDeleting] = useState(false)
@@ -228,7 +264,7 @@ function SheetForm({ sheet, existing, section, onClose }: { sheet?: CustomSheet;
       toast(deleteTab ? `Deleted "${sheet.name}"` : `"${sheet.name}" removed from the app (its tab is kept)`)
       changed()
       onClose()
-      go({ name: section })
+      go(LIST[section].route)
     } catch (e) {
       setError(errorText(e))
       setBusy(false)
@@ -246,13 +282,13 @@ function SheetForm({ sheet, existing, section, onClose }: { sheet?: CustomSheet;
     setBusy(true)
     setError(undefined)
     try {
-      const clean = { ...s, name: s.name.trim(), category: (s.category ?? '').trim() || sheetCategory({ name: s.name.trim() }), tables: s.tables.map((t) => ({ name: t.name.trim(), currency: t.currency.trim() || 'RM', label: t.label.trim() || 'Item' })) }
+      const clean = { ...s, name: s.name.trim(), category: isList ? MY_LISTS : (s.category ?? '').trim() || autoGroup(s.name), counts: isList ? '' as const : s.counts, tables: s.tables.map((t) => ({ name: t.name.trim(), currency: t.currency.trim() || 'RM', label: t.label.trim() || 'Item' })) }
       await backend.saveSheet(clean, sheet?.name)
       toast(sheet ? 'Sheet saved' : `Made "${clean.name}"`)
       changed()
       onClose()
-      if (!sheet || sheet.name !== clean.name || isInvestment(clean) !== isInvestment(sheet)) {
-        go({ name: isInvestment(clean) ? 'investments' : 'sheets', sheet: clean.name })
+      if (!sheet || sheet.name !== clean.name || sheetKind(clean) !== kind0) {
+        go({ name: SECTION_OF[sheetKind(clean)], sheet: clean.name })
       }
     } catch (e) {
       setError(errorText(e))
@@ -261,24 +297,30 @@ function SheetForm({ sheet, existing, section, onClose }: { sheet?: CustomSheet;
   }
 
   return (
-    <Sheet title={sheet ? 'Edit sheet' : 'New sheet'} onClose={onClose}>
+    <Sheet title={`${sheet ? 'Edit' : 'New'} ${isList ? 'list' : kind0 === 'investments' ? 'investment sheet' : 'event'}`} onClose={onClose}>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); if (valid) save() }}>
         <div className="two">
-          <Field label="Name" hint={taken ? 'You already have a sheet with this name' : reserved ? 'That name is taken by the app' : 'e.g. Chinese New Year'}>
+          <Field label="Name" hint={taken ? 'You already have a sheet with this name' : reserved ? 'That name is taken by the app' : isList ? 'e.g. Expected monthly spendings' : 'e.g. Chinese New Year'}>
             <input value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} autoFocus={!sheet} />
           </Field>
           <Field label="Year" hint={sheet ? "Can't change" : 'Which spreadsheet it goes in'}>
             <input type="number" value={s.year} disabled={!!sheet} onChange={(e) => setS({ ...s, year: Number(e.target.value) })} />
           </Field>
         </div>
-        <Field label="Category" hint="Groups your sheets, e.g. every year's Chinese New Year together. Investments: on the Investments tab.">
+        {kind0 !== 'investments' && (
+          <Field label="What is it?" hint={isList ? 'On Lists › My lists; never counted in totals' : 'On Accounts › Events, with your trips'}>
+            <Chips<'event' | 'list'> label="What is it?" options={['event', 'list']} value={isList ? 'list' : 'event'}
+              names={{ event: 'An event', list: 'A list to refer to' }} onChange={(v) => v && setIsList(v === 'list')} />
+          </Field>
+        )}
+        {!isList && <Field label="Category" hint="Groups your sheets, e.g. every year's Chinese New Year together. Investments: on the Investments tab.">
           <input value={s.category ?? ''} onChange={(e) => setS({ ...s, category: e.target.value })} list="sheet-categories"
-            placeholder={s.name.trim() ? sheetCategory({ name: s.name }) : 'e.g. Chinese New Year'} />
+            placeholder={s.name.trim() ? autoGroup(s.name) : 'e.g. Chinese New Year'} />
           <datalist id="sheet-categories">
             {categories.map((c) => <option key={c} value={c} />)}
           </datalist>
-        </Field>
-        <CountsToggle sheet={s} onChange={(counts) => setS({ ...s, counts })} />
+        </Field>}
+        {!isList && <CountsToggle sheet={s} onChange={(counts) => setS({ ...s, counts })} />}
         <h3>Tables</h3>
         {s.tables.map((t, i) => (
           <div key={i} className="table-row">
@@ -403,22 +445,14 @@ function InvestSavings() {
   const { backend, changed, toast } = useData()
   const [busy, setBusy] = useState(false)
   const load = useLoad(async (b) => {
-    const [years, sheets] = await Promise.all([b.listYears().then((ys) => Promise.all(ys.map((y) => b.yearSummary(y)))), b.listSheets()])
-    // Money put in on each year's investment sheets: the first RM table (it counts as spending, like rows still
-    // tagged in a month; a later table may be dividends).
-    const onSheets = new Map<number, number>()
-    for (const s of sheets.filter(isInvestment)) {
-      const put = (await b.sheetRows(s.name)).find((t) => !t.currency || /^(rm|myr)$/i.test(t.currency))?.total ?? 0
-      onSheets.set(s.year, (onSheets.get(s.year) ?? 0) + put)
-    }
-    return { years, onSheets }
+    return { years: await b.listYears().then((ys) => Promise.all(ys.map((y) => b.yearSummary(y)))) }
   })
   if (load.error) return <ErrorBox message={load.error} retry={load.reload} />
   if (!load.data) return <Loading />
   const now = new Date().getFullYear()
-  const { onSheets } = load.data
+  // On the investment sheets, plus rows still tagged in a month.
   const invested = (s: YearSummary) =>
-    s.byCategory.filter((c) => isInvestCategory(c.name)).reduce((a, c) => a + c.amount, onSheets.get(s.year) ?? 0)
+    s.byCategory.filter((c) => isInvestCategory(c.name)).reduce((a, c) => a + c.amount, s.invested)
   const thisYear = load.data.years.find((s) => s.year === now)
 
   async function moveOld() {
@@ -455,7 +489,7 @@ function InvestSavings() {
       ))}
       <p className="muted small">
         A spending you give an investment category (e.g. a transfer to moomoo) leaves its month and goes on this year's
-        investment sheet. It still counts as spending on Home, so Final is the cash you have left.
+        investment sheet. It still counts as spending everywhere else, so Final is the cash you have left.
       </p>
       <button type="button" className="btn" disabled={busy} onClick={moveOld}>
         {busy ? 'Moving…' : 'Move earlier investment rows here'}

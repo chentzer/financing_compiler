@@ -5,15 +5,18 @@ import { go, href } from '../app/router'
 import { CURRENCIES, currencyCode, rateToRm } from '../data/fx'
 import type { Trip as TripData, TripBlock, TripDetail, TripRow } from '../data/Backend'
 import { Chips, ErrorBox, Field, Loading, Sheet } from '../components/ui'
+import { EventSheets, SheetForm } from './Sheets'
 
-/** Every trip with its total; tap one for its tab's blocks. Trips are added and changed here. */
+/** Accounts › Events: trips, then events of other kinds (sheets like Chinese New Year). Every trip with its total; tap one for its tab's blocks. Trips are added and changed here. */
 export function Trips({ trip }: { trip?: string }) {
   return trip ? <Trip name={trip} /> : <TripList />
 }
 
 function TripList() {
   const load = useLoad((b) => b.listTrips())
+  const sheets = useLoad((b) => b.listSheets())
   const [adding, setAdding] = useState(false)
+  const [addingEvent, setAddingEvent] = useState(false)
   if (load.error) return <ErrorBox message={load.error} retry={load.reload} />
   if (!load.data) return <Loading />
   const trips = load.data // latest trip dates first
@@ -23,6 +26,9 @@ function TripList() {
         <button type="button" className="btn primary" data-tour="add-trip" onClick={() => setAdding(true)}>
           + Add trip
         </button>
+        <button type="button" className="btn" disabled={!sheets.data} onClick={() => setAddingEvent(true)}>
+          + Add other event
+        </button>
       </div>
       {!load.data.length && (
         <div className="card">
@@ -30,10 +36,11 @@ function TripList() {
           <p className="muted small">A trip's spending moves to its own tab, and its total comes off the month it ends.</p>
         </div>
       )}
-      {trips.length > 0 && (
-        <section className="card flush">
+      {[...new Set(trips.map((t) => t.year))].sort((a, b) => b - a).map((year) => (
+        <section key={year} className="card flush" aria-label={`Trips ${year}`}>
+          <h3 className="list-title">{year}</h3>
           <ul className="rows">
-            {trips.map(({ trip, total }) => (
+            {trips.filter((t) => t.year === year).map(({ trip, total }) => (
               <li key={trip.name}>
                 <a className="row" href={href({ name: 'trips', trip: trip.name })}>
                   <span className="row-main">
@@ -51,7 +58,10 @@ function TripList() {
             ))}
           </ul>
         </section>
-      )}
+      ))}
+      {sheets.error && <ErrorBox message={sheets.error} retry={sheets.reload} />}
+      {sheets.data && <EventSheets sheets={sheets.data} />}
+      {addingEvent && sheets.data && <SheetForm existing={sheets.data} section="events" onClose={() => setAddingEvent(false)} />}
       {adding && <TripSheet taken={load.data.map((t) => t.trip.name)} onClose={() => setAdding(false)} />}
     </div>
   )
@@ -69,9 +79,6 @@ function Trip({ name }: { name: string }) {
   return (
     <div className="stack">
       <div className="btn-row">
-        <a href={href({ name: 'trips' })} className="link-hint">
-          ← All trips
-        </a>
         <button type="button" className="btn small push-right" disabled={!trip} onClick={() => setEditing(true)}>
           Edit trip
         </button>

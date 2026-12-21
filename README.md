@@ -221,7 +221,7 @@ every month tab (the 2022 formula skipped some months).
 
 ### Trips
 
-Add a trip on the **Trips** screen (Accounts › Trips): name, dates,
+Add a trip on the **Events** screen (Accounts › Events): name, dates,
 currencies. It gets its own tab, laid out like the 2023 "Japan Trip" sheet:
 
 | Columns | What | Filled by |

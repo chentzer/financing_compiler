@@ -316,7 +316,7 @@ function TripPrompt({ need, onLater }: { need: TripNeeded; onLater(): void }) {
         The rest of the file is in. Add the trip with {need.currency} as a currency, then upload this file again.
       </p>
       <div className="btn-row">
-        <a className="btn primary" href={href({ name: 'trips' })}>Go to Trips</a>
+        <a className="btn primary" href={href({ name: 'trips' })}>Go to Events</a>
         <button type="button" className="btn" onClick={onLater}>Later</button>
       </div>
     </div>

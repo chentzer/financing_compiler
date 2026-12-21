@@ -3,6 +3,8 @@ import {
   CATEGORIES,
   IMPORTANCE,
   STATEMENT_SOURCES,
+  investedIn,
+  withInvested,
   type Backend,
   type Card,
   type CardAnswer,
@@ -101,10 +103,11 @@ export class MockBackend implements Backend {
       months.push({ month: m, earnings: s.earnings, spendings: s.spendings, trips: s.tripsTotal, final: s.final })
       for (const c of s.byCategory) cats.set(c.name, (cats.get(c.name) ?? 0) + c.amount)
     }
+    const invested = months.length ? (await investedIn(this, year)).reduce((a, s) => a + s.total, 0) : 0
     const total = (k: 'earnings' | 'spendings' | 'trips') => Math.round(months.reduce((a, m) => a + m[k], 0) * 100) / 100
     const [earnings, spendings, trips] = [total('earnings'), total('spendings'), total('trips')]
     return {
-      year, months, earnings, spendings, trips, final: Math.round((earnings - spendings - trips) * 100) / 100,
+      year, months, invested, earnings, spendings, trips, final: Math.round((earnings - spendings - trips) * 100) / 100,
       byCategory: [...cats].map(([name, amount]) => ({ name, amount })).filter((c) => c.amount > 0).sort((a, b) => b.amount - a.amount),
     }
   }
@@ -337,9 +340,11 @@ export class MockBackend implements Backend {
       name: name as (typeof IMPORTANCE)[number] | '',
       amount: sum(spend.filter((r) => r.importance === name)),
     }))
-    return {
+    const invested = (await investedIn(this, year)).reduce((a, s) => a + s.byMonth[month], 0)
+    return withInvested({
       year,
       month,
+      invested,
       byCategory: byCategory.filter((c) => c.name !== '' || c.amount > 0),
       byImportance: byImportance.filter((c) => c.name !== '' || c.amount > 0),
       earnings,
@@ -347,7 +352,7 @@ export class MockBackend implements Backend {
       trips,
       tripsTotal,
       final: round(earnings - spendings - tripsTotal),
-    }
+    }, invested)
   }
 
   async monthRows(year: number, month: number): Promise<Row[]> {

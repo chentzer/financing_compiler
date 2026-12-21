@@ -59,7 +59,7 @@ export function Year({ year }: { year?: number }) {
         <>
           <section className="card summary-card">
             <div className="eyebrow">{shown === now ? `${shown} so far` : shown}</div>
-            <Totals earnings={load.data.summary.earnings} spendings={load.data.summary.spendings} trips={load.data.summary.trips} final={load.data.summary.final} />
+            <Totals earnings={load.data.summary.earnings} spendings={load.data.summary.spendings} invested={load.data.summary.invested} trips={load.data.summary.trips} final={load.data.summary.final} />
             {load.data.summary.months.length > 0 && (
               <>
                 <h3>Final by month</h3>

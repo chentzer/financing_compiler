@@ -54,6 +54,7 @@ export function Home() {
               <span className={summary.tripsTotal < 0 ? 'amount neg' : 'amount'}>{rm(summary.tripsTotal)}</span>
             </div>
           </div>
+          <InvestedNote amount={summary.invested} />
           <NegativeTrips trips={summary.trips} />
           <span className="link-hint">See month →</span>
         </a>
@@ -107,7 +108,7 @@ export function Home() {
 function YearCards({ years }: { years: YearSummary[] }) {
   const now = new Date().getFullYear()
   const year = years.find((y) => y.year === now) ?? years.at(-1)!
-  const sum = (k: 'earnings' | 'spendings' | 'trips' | 'final') => years.reduce((a, y) => a + y[k], 0)
+  const sum = (k: 'earnings' | 'spendings' | 'invested' | 'trips' | 'final') => years.reduce((a, y) => a + y[k], 0)
   const first = years[0].year
   const [category, setCategory] = useState<string>()
   return (
@@ -115,7 +116,7 @@ function YearCards({ years }: { years: YearSummary[] }) {
       {category !== undefined && <YearCategorySheet year={year.year} name={category} onClose={() => setCategory(undefined)} />}
       <section className="card summary-card">
         <div className="eyebrow">{year.year === now ? `${year.year} so far` : year.year}</div>
-        <Totals earnings={year.earnings} spendings={year.spendings} trips={year.trips} final={year.final} />
+        <Totals earnings={year.earnings} spendings={year.spendings} invested={year.invested} trips={year.trips} final={year.final} />
         {year.months.length > 0 && (
           <>
             <h3>Final by month</h3>
@@ -134,7 +135,7 @@ function YearCards({ years }: { years: YearSummary[] }) {
         <div className="eyebrow">
           To date · {first === now ? now : `${first} – ${now}`}
         </div>
-        <Totals earnings={sum('earnings')} spendings={sum('spendings')} trips={sum('trips')} final={sum('final')} />
+        <Totals earnings={sum('earnings')} spendings={sum('spendings')} invested={sum('invested')} trips={sum('trips')} final={sum('final')} />
         <div className="table-scroll">
         <table className="year-table">
           <thead>
@@ -173,12 +174,17 @@ export function NegativeTrips({ trips }: { trips: { name: string; total: number 
   return (
     <p className="warn small">
       {neg.map((t) => `${t.name} (${rm(t.total)})`).join(', ')}: more was paid back to you than its spending counts, so it
-      adds to Final. A currency without a rate counts as RM 0: set it on the trip in Trips.
+      adds to Final. A currency without a rate counts as RM 0: set it on the trip in Accounts › Events.
     </p>
   )
 }
 
-export function Totals({ earnings, spendings, trips, final }: { earnings: number; spendings: number; trips: number; final: number }) {
+/** Why Spending is more than the rows listed: investments are on their own sheet. */
+export function InvestedNote({ amount }: { amount: number }) {
+  return amount ? <p className="muted small">Spending includes {rm(amount)} put into investments.</p> : null
+}
+
+export function Totals({ earnings, spendings, invested, trips, final }: { earnings: number; spendings: number; invested: number; trips: number; final: number }) {
   return (
     <>
       <div className="final">
@@ -199,6 +205,7 @@ export function Totals({ earnings, spendings, trips, final }: { earnings: number
           <span className="amount">{rm(trips)}</span>
         </div>
       </div>
+      <InvestedNote amount={invested} />
     </>
   )
 }

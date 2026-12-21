@@ -162,6 +162,11 @@ a:focus-visible {
 .topbar h1 {
   font-size: 1.35rem;
 }
+.back-link {
+  flex: none;
+  margin: 0 -6px 0 -12px; /* the arrow, not its tap area, lines up with the page */
+  color: var(--text);
+}
 .settings-link {
   margin-left: auto;
   font-size: 1.25rem;

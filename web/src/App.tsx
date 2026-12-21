@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Auth, User } from './auth/Auth'
 import { getQuietRenew, setQuietRenew } from './auth/renew'
 import { DataProvider, errorText, useLoad } from './app/context'
-import { href, useRoute, type Route } from './app/router'
+import { backFrom, href, useRoute, type Route } from './app/router'
 import { createBackend } from './setup'
 import { Cards } from './screens/Cards'
 import { Home } from './screens/Home'
@@ -26,9 +26,10 @@ const TITLES: Record<Route['name'], string> = {
   month: 'Month',
   year: 'Year',
   search: 'Search',
-  trips: 'Trips',
+  trips: 'Events',
+  events: 'Events',
   investments: 'Investments',
-  sheets: 'Sheets',
+  sheets: 'My lists',
   wishlist: 'Wishlist',
   settings: 'Settings',
 }
@@ -96,6 +97,8 @@ function Shell({ account, demo }: { account: React.ReactNode; demo: boolean }) {
     { key: 'cards', route: { name: 'cards' }, label: 'To Update', icon: '✎', badge: open },
     { key: 'sheets', route: lastSheets, label: 'Lists', icon: '▤' },
   ]
+  const page = route.name === 'events' ? 'trips' : route.name // an event sheet is under the Events tab
+  const back = backFrom(route)
   const subs = hub === 'accounts' || hub === 'sheets' ? SUBS[hub] : null
 
   return (
@@ -112,8 +115,8 @@ function Shell({ account, demo }: { account: React.ReactNode; demo: boolean }) {
               <NavLink tab={t} on={hub === t.key && !(t.key in SUBS)} />
               {t.key in SUBS &&
                 SUBS[t.key as keyof typeof SUBS].map((s) => (
-                  <a key={s.label} href={href(s.route)} className={route.name === s.route.name ? 'nav sub on' : 'nav sub'}
-                    aria-current={route.name === s.route.name ? 'page' : undefined}>
+                  <a key={s.label} href={href(s.route)} className={page === s.route.name ? 'nav sub on' : 'nav sub'}
+                    aria-current={page === s.route.name ? 'page' : undefined}>
                     <span className="nav-label">{s.label}</span>
                   </a>
                 ))}
@@ -132,6 +135,13 @@ function Shell({ account, demo }: { account: React.ReactNode; demo: boolean }) {
       <main className="main">
         <header className="topbar">
           <div className="topbar-row">
+            {back && (
+              <a className="icon-btn back-link" href={href(back)} aria-label={`Back to ${back.name === 'home' ? 'Home' : TITLES[back.name]}`}>
+                <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M19 12H5M12 19l-7-7 7-7" />
+                </svg>
+              </a>
+            )}
             <h1>{TITLES[route.name]}</h1>
             {demo && <span className="pill warn">Demo data</span>}
             {/* Search and Settings: one tap away up here, not bottom tabs. */}
@@ -145,8 +155,8 @@ function Shell({ account, demo }: { account: React.ReactNode; demo: boolean }) {
           {subs && (
             <nav className="subtabs" aria-label={hub === 'accounts' ? 'Accounts' : 'Lists'} data-tour={`subtabs-${hub}`}>
               {subs.map((s) => (
-                <a key={s.label} href={href(s.route)} className={route.name === s.route.name ? 'subtab on' : 'subtab'}
-                  aria-current={route.name === s.route.name ? 'page' : undefined}>
+                <a key={s.label} href={href(s.route)} className={page === s.route.name ? 'subtab on' : 'subtab'}
+                  aria-current={page === s.route.name ? 'page' : undefined}>
                   {s.label}
                 </a>
               ))}
@@ -161,6 +171,7 @@ function Shell({ account, demo }: { account: React.ReactNode; demo: boolean }) {
           {route.name === 'year' && <Year year={route.year} />}
           {route.name === 'search' && <Search />}
           {route.name === 'trips' && <Trips trip={route.trip} />}
+          {route.name === 'events' && <Sheets sheet={route.sheet} section="events" />}
           {route.name === 'investments' && <Sheets sheet={route.sheet} section="investments" />}
           {route.name === 'sheets' && <Sheets sheet={route.sheet} />}
           {route.name === 'settings' && <Settings tab={route.tab} account={account} />}
@@ -190,7 +201,7 @@ interface Tab {
 
 /** Which bottom tab a page belongs to (Settings: none, it's in the header). */
 const HUB_OF: Record<Route['name'], Hub | null> = {
-  search: null, home: 'home', month: 'accounts', year: 'accounts', trips: 'accounts', upload: 'upload', cards: 'cards',
+  search: null, home: 'home', month: 'accounts', year: 'accounts', trips: 'accounts', events: 'accounts', upload: 'upload', cards: 'cards',
   investments: 'sheets', sheets: 'sheets', wishlist: 'sheets', settings: null,
 }
 
@@ -199,11 +210,11 @@ const SUBS: Record<'accounts' | 'sheets', { route: Route; label: string }[]> = {
   accounts: [
     { route: { name: 'month' }, label: 'Month' },
     { route: { name: 'year' }, label: 'Year' },
-    { route: { name: 'trips' }, label: 'Trips' },
+    { route: { name: 'trips' }, label: 'Events' },
   ],
   sheets: [
     { route: { name: 'investments' }, label: 'Investments' },
-    { route: { name: 'sheets' }, label: 'Other sheets' },
+    { route: { name: 'sheets' }, label: 'My lists' },
     { route: { name: 'wishlist' }, label: 'Wishlist' },
   ],
 }

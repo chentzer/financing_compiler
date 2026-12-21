@@ -23,6 +23,8 @@ import {
   isInvestment,
   type SheetRow,
   type SheetTableRows,
+  investedIn,
+  withInvested,
   type Category,
   type Importance,
   type Month,
@@ -291,7 +293,7 @@ export class PyodideBackend implements Backend {
   }
 
   async monthSummary(year: number, month: number): Promise<MonthSummary> {
-    const empty: MonthSummary = { year, month, byCategory: [], byImportance: [], earnings: 0, spendings: 0, trips: [], tripsTotal: 0, final: 0 }
+    const empty: MonthSummary = { year, month, byCategory: [], byImportance: [], earnings: 0, spendings: 0, invested: 0, trips: [], tripsTotal: 0, final: 0 }
     const b = await this.book(year)
     const title = monthTitle(year, month)
     if (!b || !(await this.g.tabs(b.id)).some((t) => t.title === title)) return empty
@@ -311,12 +313,13 @@ export class PyodideBackend implements Backend {
         .filter(([k]) => k !== 'Total' && (k === 'Not set' || (allowed as readonly string[]).includes(k)))
         .map(([k, amount]) => ({ name: (k === 'Not set' ? '' : k) as T | '', amount }))
         .filter((c) => c.name !== '' || c.amount > 0)
-    return {
-      year, month,
+    const invested = (await investedIn(this, year)).reduce((a, s) => a + s.byMonth[month], 0)
+    return withInvested({
+      year, month, invested,
       byCategory: named<Category>(sm.byCategory, await this.listCategories()),
       byImportance: named<Importance>(sm.byImportance, IMPORTANCE),
       earnings: sm.earnings, spendings: sm.spendings, trips, tripsTotal: sm.trips, final: sm.final,
-    }
+    }, invested)
   }
 
   private layout?: { trips: string; tripTotal: string }
@@ -483,18 +486,26 @@ export class PyodideBackend implements Backend {
 
   async yearSummary(year: number): Promise<YearSummary> {
     const b = await this.book(year)
-    const empty: YearSummary = { year, months: [], byCategory: [], earnings: 0, spendings: 0, trips: 0, final: 0 }
+    const empty: YearSummary = { year, months: [], byCategory: [], earnings: 0, spendings: 0, invested: 0, trips: 0, final: 0 }
     if (!b) return empty
     const titles = (await this.g.tabs(b.id)).map((t) => t.title)
     const ranges = await py<string[]>('year_ranges', [year, titles])
     if (!ranges.length) return empty
     const values = await this.g.read(b.id, ranges, 'UNFORMATTED_VALUE')
-    const y = await py<Omit<YearSummary, 'byCategory'> & { byCategory: Record<string, number> }>('year_totals', [year, titles, values])
+    const y = await py<Omit<YearSummary, 'byCategory' | 'invested'> & { byCategory: Record<string, number> }>('year_totals', [year, titles, values])
     const byCategory = Object.entries(y.byCategory)
       .map(([name, amount]) => ({ name: name === 'Not set' ? '' : name, amount }))
       .filter((c) => c.amount > 0)
       .sort((a, b) => b.amount - a.amount)
-    return { ...y, byCategory }
+    const put = await investedIn(this, year)
+    const sum = (list: typeof put) => list.reduce((a, s) => a + s.total, 0)
+    // The Year End Summary's spending already adds the sheets its formula names; one made before they always
+    // counted may be missing from it until it's next written.
+    const formula = put.length && titles.includes('Year End Summary')
+      ? String((await this.g.read(b.id, ["'Year End Summary'!B2"], 'FORMULA'))[0]?.[0]?.[0] ?? '') : ''
+    const missing = put.filter((s) => !formula.includes(`${quote(s.sheet)}!`) && !formula.includes(`${s.sheet}!`))
+    const months = y.months.map((m) => withInvested(m, put.reduce((a, s) => a + s.byMonth[m.month], 0)))
+    return withInvested({ ...y, months, byCategory, invested: sum(put) }, sum(missing))
   }
 
   async exportYear(year: number): Promise<{ name: string; blob: Blob }> {

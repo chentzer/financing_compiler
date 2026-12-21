@@ -304,7 +304,7 @@ def finish_rows(year: int, sheet_ids: dict, values: dict, moving: bool = False) 
 def _trip(name: str):
     trip = next((t for t in _state["config"].trips if t.name == name), None)
     if trip is None:
-        raise ValueError(f'No trip called "{name}" in Trips.')
+        raise ValueError(f'No trip called "{name}" in Events.')
     return trip
 
 
@@ -312,7 +312,7 @@ def _currency_index(trip, currency: str) -> int:
     codes = [c.strip().upper() for c, _ in trip.currencies()]
     want = (currency or "").strip().upper()
     if want not in codes:
-        raise ValueError(f'{trip.name} has no {currency} block: add {currency} to the trip in Trips.')
+        raise ValueError(f'{trip.name} has no {currency} block: add {currency} to the trip in Events.')
     return codes.index(want)
 
 

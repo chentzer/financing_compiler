@@ -38,8 +38,8 @@ const STEPS: Step[] = [
     text: 'Save, Skip, Not mine, or ✈ Trip to move it onto a trip. Each one shows Undo for a few seconds.' },
   { route: { name: 'month' }, target: 'tab-accounts', title: 'Accounts',
     text: 'Your spending and earnings, month by month. Tap a category under By Category to see its purchases.' },
-  { route: { name: 'month' }, target: 'subtabs-accounts', title: 'Month, Year, Trips',
-    text: 'Switch between a month, the whole year, and your trips here.' },
+  { route: { name: 'month' }, target: 'subtabs-accounts', title: 'Month, Year, Events',
+    text: 'Switch between a month, the whole year, and your events (trips, Chinese New Year) here.' },
   { route: { name: 'month' }, target: 'month-nav', title: 'Pick a month',
     text: 'Use the arrows or the calendar to go to another month.' },
   { route: { name: 'month' }, target: 'date-filter', title: 'Filter by date',
@@ -50,10 +50,10 @@ const STEPS: Step[] = [
     text: 'Add cash spending or anything a statement missed.' },
   { route: { name: 'year' }, target: 'big-list', title: 'Big purchases',
     text: 'Spendings you marked as big purchases that year, with their total (your totals stay the same). Download saves the whole year as an Excel file.' },
-  { route: { name: 'trips' }, target: 'add-trip', title: 'Trips',
-    text: 'Each trip has its own page and total. Add one here; open a trip to change it, or tap a row to leave it out of the total (or count a Splitwise bill you paid as your share or the whole bill).' },
+  { route: { name: 'trips' }, target: 'add-trip', title: 'Events',
+    text: 'Trips, Chinese New Year and other events, each with its own total. Tap a row in a trip to leave it out.' },
   { route: { name: 'investments' }, target: 'tab-sheets', title: 'Lists',
-    text: 'Your investments (a spending you tag Investment moves here by itself, and your Final with them as savings), sheets of your own like ang pao, and your wishlist.' },
+    text: 'Your investments (a spending you tag Investment moves here by itself, and your Final with them as savings), lists you refer to under My lists, and your wishlist.' },
   { route: { name: 'wishlist' }, target: 'add-wish', title: 'Wishlist',
     text: 'Things you want to buy: price in any currency (a formula like =1299*2 works), link, photo and a deadline you get reminded of a week before and on the day. Share a shop link to FinMerge to add it here. Home shows the total.' },
   { route: { name: 'home' }, target: 'search', title: 'Search',
@@ -120,7 +120,7 @@ export function Tour() {
   // Go to the step's page, then find its control (the page may still be loading).
   useEffect(() => {
     if (!s) return
-    go(s.route)
+    go(s.route, true)
     setRect(null)
     setMissing(false)
     if (!s.target) return

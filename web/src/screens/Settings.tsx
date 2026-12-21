@@ -62,9 +62,6 @@ export function Settings({ tab, account }: { tab?: string; account: ReactNode })
   }
   return (
     <div className="stack">
-      <div className="btn-row">
-        <a className="btn ghost" href={href({ name: 'settings' })}>‹ Settings</a>
-      </div>
       <h2>{page.label}</h2>
       {tab === 'passwords' ? (
         <PasswordsTab />
